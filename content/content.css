@@ -439,3 +439,422 @@ html[data-bs-theme="light"] {
         max-height: 120px;
     }
 }
+
+
+/* AVISO DE OFFLINE & MODAL NTFY (TEMAS INDEPENDENTES DA EXTENSÃO) */
+#monitor-sarp-offline-overlay,
+#monitor-sarp-ntfy-modal {
+    --ms-modal-backdrop: rgba(2, 6, 23, 0.62);
+    --ms-modal-bg: rgba(30, 41, 59, 0.94);
+    --ms-modal-border: rgba(148, 163, 184, 0.24);
+    --ms-modal-title: #f8fafc;
+    --ms-modal-text: #cbd5e1;
+    --ms-modal-sub: #94a3b8;
+    --ms-modal-shadow: 0 24px 56px rgba(2, 6, 23, 0.55);
+
+    position: fixed;
+    inset: 0;
+    z-index: 999999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: var(--ms-modal-backdrop);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    animation: monitorSarpModalFade 0.18s ease-out;
+}
+
+#monitor-sarp-offline-overlay[data-monitor-theme="light"],
+#monitor-sarp-ntfy-modal[data-monitor-theme="light"] {
+    --ms-modal-backdrop: rgba(15, 23, 42, 0.36);
+    --ms-modal-bg: rgba(255, 255, 255, 0.96);
+    --ms-modal-border: rgba(148, 163, 184, 0.38);
+    --ms-modal-title: #0f172a;
+    --ms-modal-text: #334155;
+    --ms-modal-sub: #64748b;
+    --ms-modal-shadow: 0 24px 56px rgba(15, 23, 42, 0.2);
+}
+
+@keyframes monitorSarpModalFade {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+.monitor-sarp-offline-box,
+.monitor-sarp-ntfy-box {
+    width: min(440px, 92vw);
+    padding: 30px 26px;
+    border-radius: 18px;
+    background: var(--ms-modal-bg);
+    color: var(--ms-modal-text);
+    border: 1px solid var(--ms-modal-border);
+    box-shadow: var(--ms-modal-shadow);
+    text-align: center;
+    box-sizing: border-box;
+}
+
+.monitor-sarp-offline-icon,
+.monitor-sarp-ntfy-icon {
+    width: 64px;
+    height: 64px;
+    margin: 0 auto 16px;
+    padding: 0;
+    border-radius: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    overflow: hidden;
+    flex-shrink: 0;
+    box-sizing: border-box;
+}
+
+.monitor-sarp-offline-icon svg,
+.monitor-sarp-ntfy-icon svg {
+    display: block;
+    flex-shrink: 0;
+}
+
+.monitor-sarp-offline-icon {
+    background: rgba(245, 158, 11, 0.15);
+    color: #f59e0b;
+    border: 1px solid rgba(245, 158, 11, 0.28);
+}
+
+.monitor-sarp-ntfy-icon.success {
+    background: rgba(16, 185, 129, 0.15);
+    color: #10b981;
+    border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.monitor-sarp-ntfy-icon.warning {
+    background: rgba(245, 158, 11, 0.15);
+    color: #f59e0b;
+    border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.monitor-sarp-ntfy-icon.error {
+    background: rgba(239, 68, 68, 0.15);
+    color: #ef4444;
+    border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.monitor-sarp-offline-box h2,
+.monitor-sarp-ntfy-box h2 {
+    margin: 0 0 10px;
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--ms-modal-title);
+}
+
+.monitor-sarp-offline-box p,
+.monitor-sarp-ntfy-box p {
+    margin: 0 0 10px;
+    font-size: 14.5px;
+    line-height: 1.5;
+    color: var(--ms-modal-text);
+}
+
+.monitor-sarp-ntfy-box p {
+    margin-bottom: 22px;
+}
+
+.monitor-sarp-offline-sub {
+    font-size: 12.5px !important;
+    color: var(--ms-modal-sub) !important;
+    margin-bottom: 22px !important;
+}
+
+#monitor-sarp-offline-fechar,
+#monitor-sarp-ntfy-ok {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 132px;
+    padding: 10px 24px;
+    border: none;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+}
+
+#monitor-sarp-offline-fechar {
+    background: #f59e0b;
+    color: #0f172a;
+}
+
+#monitor-sarp-offline-fechar:hover {
+    background: #fbbf24;
+    transform: translateY(-1px);
+}
+
+#monitor-sarp-ntfy-ok {
+    background: #0284c7;
+    color: #ffffff;
+    box-shadow: 0 4px 14px rgba(2, 132, 199, 0.32);
+}
+
+#monitor-sarp-ntfy-ok:hover {
+    background: #0369a1;
+    transform: translateY(-1px);
+}
+
+/* MENU SUPERIOR INJETADO */
+#monitor-sarp-menu-superior {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    background: var(--monitor-hud-bg);
+    color: var(--monitor-hud-text);
+    border: 1px solid var(--monitor-hud-border);
+    border-radius: 16px 16px 0 0;
+    box-shadow: none;
+    position: relative;
+    z-index: 900;
+    font-family: inherit;
+    box-sizing: border-box;
+}
+
+#monitor-sarp-menu-superior .monitor-sarp-menu-inner {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    width: 100%;
+    min-height: 42px;
+    height: 42px;
+    padding: 2px 6px;
+    gap: 2px;
+    box-sizing: border-box;
+}
+
+#monitor-sarp-menu-superior .monitor-sarp-menu-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 100%;
+}
+
+#monitor-sarp-menu-superior .monitor-sarp-menu-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
+    gap: 6px;
+    height: 34px;
+    min-height: 34px;
+    padding: 0 11px;
+    margin: 0;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--monitor-hud-text);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1;
+    text-decoration: none;
+    cursor: pointer;
+    box-sizing: border-box;
+    transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+
+#monitor-sarp-menu-superior .monitor-sarp-menu-button:hover {
+    background: var(--monitor-bg-hover);
+    border-color: var(--monitor-border);
+    color: var(--monitor-text-strong);
+}
+
+#monitor-sarp-menu-superior .monitor-sarp-menu-button.ativo {
+    background: var(--monitor-bg-item);
+    border-color: var(--monitor-border);
+}
+
+#monitor-sarp-menu-superior .monitor-sarp-menu-button > i {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 17px;
+    min-width: 17px;
+    height: 17px;
+    line-height: 1;
+    margin: 0;
+    padding: 0;
+    font-size: 15px;
+}
+
+#monitor-sarp-menu-superior .monitor-sarp-menu-button .monitor-sarp-seta {
+    width: auto;
+    min-width: auto;
+    height: auto;
+    margin-left: 1px;
+    font-size: 9px;
+    transition: transform .2s ease;
+}
+
+#monitor-sarp-menu-superior .monitor-sarp-menu-grupo.aberto .monitor-sarp-seta {
+    transform: rotate(180deg);
+}
+
+#monitor-sarp-menu-superior .monitor-sarp-submenu {
+    position: absolute;
+    top: calc(100% + 3px);
+    left: 0;
+    min-width: 250px;
+    max-width: 330px;
+    padding: 5px;
+    background: var(--monitor-bg);
+    border: 1px solid var(--monitor-border);
+    border-radius: 8px;
+    box-shadow: var(--monitor-shadow);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(-4px);
+    transition: opacity .15s ease, transform .15s ease, visibility .15s ease;
+}
+
+#monitor-sarp-menu-superior .monitor-sarp-menu-grupo.aberto .monitor-sarp-submenu {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateY(0);
+}
+
+#monitor-sarp-menu-superior .monitor-sarp-submenu-link {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 34px;
+    height: 34px;
+    padding: 5px 9px;
+    margin: 0;
+    border-radius: 6px;
+    color: var(--monitor-text);
+    text-decoration: none;
+    font-size: 13px;
+    line-height: 1;
+    box-sizing: border-box;
+    transition: background .15s ease, color .15s ease;
+}
+
+#monitor-sarp-menu-superior .monitor-sarp-submenu-link:hover {
+    background: var(--monitor-bg-hover);
+    color: var(--monitor-text-strong);
+    text-decoration: none;
+}
+
+#monitor-sarp-menu-superior .monitor-sarp-submenu-link i {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    min-width: 22px;
+    height: 18px;
+    margin: 0 5px 0 0;
+    padding: 0;
+    color: var(--monitor-primary);
+    font-size: 14px;
+    line-height: 1;
+}
+
+#monitor-sarp-menu-superior .monitor-sarp-menu-espaco {
+    flex: 1;
+}
+
+#monitor-sarp-menu-superior .monitor-sarp-theme-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 47px;
+    height: 30px;
+    padding: 0;
+    margin: 0 3px 0 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    box-sizing: border-box;
+}
+
+#monitor-sarp-menu-superior .monitor-sarp-theme-track {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 42px;
+    height: 22px;
+    padding: 2px;
+    border: 1px solid var(--monitor-border);
+    border-radius: 20px;
+    background: var(--monitor-bg-item);
+    box-sizing: border-box;
+    transition: background .2s ease, border-color .2s ease;
+}
+
+#monitor-sarp-menu-superior .monitor-sarp-theme-thumb {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--monitor-text-strong);
+    color: var(--monitor-bg);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .25);
+    transition: transform .2s ease, background .2s ease, color .2s ease;
+}
+
+#monitor-sarp-menu-superior .monitor-sarp-theme-thumb i {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    font-size: 9px;
+    line-height: 1;
+}
+
+#monitor-sarp-menu-superior .monitor-sarp-theme-toggle.dark .monitor-sarp-theme-thumb {
+    transform: translateX(20px);
+    background: var(--monitor-primary);
+    color: #ffffff;
+}
+
+#monitor-sarp-menu-superior .monitor-sarp-theme-toggle:hover .monitor-sarp-theme-track {
+    border-color: var(--monitor-border-hover);
+}
+
+@media (max-width: 768px) {
+    #monitor-sarp-menu-superior .monitor-sarp-menu-inner {
+        overflow-x: auto;
+        scrollbar-width: thin;
+    }
+
+    #monitor-sarp-menu-superior .monitor-sarp-menu-button {
+        white-space: nowrap;
+    }
+
+    #monitor-sarp-menu-superior .monitor-sarp-menu-espaco {
+        display: none;
+    }
+
+    #monitor-sarp-menu-superior .monitor-sarp-submenu {
+        position: fixed;
+        left: 10px;
+        right: 10px;
+        top: auto;
+        min-width: auto;
+        max-width: none;
+    }
+}

@@ -1,199 +1,282 @@
 // Monitor SARP - Popup Controller
-document.addEventListener('DOMContentLoaded', async () => {
+document.addEventListener('DOMContentLoaded', () => {
   const toggleMonitoring = document.getElementById('toggleMonitoring');
   const statusText = document.getElementById('statusText');
-  const currentDomain = document.getElementById('currentDomain');
-
+  const statusDot = document.getElementById('statusDot');
   const helpNoticeLink = document.getElementById('helpNoticeLink');
   const optionsNoticeLink = document.getElementById('optionsNoticeLink');
   const testarntfy = document.getElementById('testarntfy');
-  
-  // Botões do Header
+  const testarntfyLabel = document.getElementById('testarntfyLabel');
   const btnOptions = document.getElementById('btnOptions');
   const btnHelp = document.getElementById('btnHelp');
+  const btnTheme = document.getElementById('btnTheme');
+  const iconSun = document.getElementById('iconSun');
+  const iconMoon = document.getElementById('iconMoon');
 
-  // Carregar estado salvo via chrome.storage.sync
-  chrome.storage.sync.get(
-    ['isActive'],
-    (data) => {
+  const popupModal = document.getElementById('popupModal');
+  const popupModalIcon = document.getElementById('popupModalIcon');
+  const popupModalTitle = document.getElementById('popupModalTitle');
+  const popupModalMessage = document.getElementById('popupModalMessage');
+  const popupModalOk = document.getElementById('popupModalOk');
 
-      const isActive = data.isActive !== false;
-      toggleMonitoring.checked = isActive;
-      updateStatusUI(isActive);
+  let testeEmAndamento = false;
+  let temaAtual = 'dark';
 
-    }
-  );
+  function aplicarTema(tema) {
+    temaAtual = tema === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-monitor-theme', temaAtual);
 
-  // Atualizar indicador visual de status
-  function updateStatusUI(isActive) {
-
-    if (isActive) {
-
-      statusText.textContent =
-        'Ativo e Escaneando';
-
-      statusText.classList.remove(
-        'paused'
-      );
-
+    if (temaAtual === 'light') {
+      iconSun.style.display = 'none';
+      iconMoon.style.display = 'block';
+      btnTheme.title = 'Mudar para tema escuro';
     } else {
-
-      statusText.textContent =
-        'Monitor Parado';
-
-      statusText.classList.add(
-        'paused'
-      );
-
+      iconSun.style.display = 'block';
+      iconMoon.style.display = 'none';
+      btnTheme.title = 'Mudar para tema claro';
     }
   }
 
-  // Alternar monitoramento
-  toggleMonitoring.addEventListener(
-    'change',
-    (e) => {
-
-      const isActive =
-        e.target.checked;
-
-      updateStatusUI(isActive);
-
-      // Salva no storage do Chrome
-      chrome.storage.sync.set({
-        isActive
-      });
-
-      // Notifica o Background Service Worker
-      chrome.runtime.sendMessage({
-        action: 'TOGGLE_MONITORING',
-        payload: {
-          isActive
-        }
-      });
-
+  function updateStatusUI(isActive) {
+    if (isActive) {
+      statusText.textContent = 'Ativo e Escaneando';
+      statusText.classList.remove('paused');
+      statusDot.classList.remove('paused');
+    } else {
+      statusText.textContent = 'Monitor Parado';
+      statusText.classList.add('paused');
+      statusDot.classList.add('paused');
     }
-  );
+  }
 
-  // Abrir tela de Opções / Configurações da Extensão
-  btnOptions.addEventListener(
-    'click',
-    () => {
+  // Carrega as preferências persistidas para que o popup reflita o estado atual ao abrir.
+  chrome.storage.sync.get(['isActive', 'extensionTheme'], (data) => {
+    const isActive = data.isActive === true;
+    toggleMonitoring.checked = isActive;
+    updateStatusUI(isActive);
+    aplicarTema(data.extensionTheme);
+  });
 
-      if (chrome.runtime.openOptionsPage) {
+  // Mantém popup sincronizado caso estado ou tema mude externamente
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName !== 'sync') return;
 
-        chrome.runtime.openOptionsPage();
+    if (changes.isActive) {
+      const isActive = changes.isActive.newValue === true;
+      toggleMonitoring.checked = isActive;
+      updateStatusUI(isActive);
+    }
 
-      } else {
+    if (changes.extensionTheme) {
+      aplicarTema(changes.extensionTheme.newValue);
+    }
+  });
 
-        window.open(
-          chrome.runtime.getURL(
-            'options/options.html'
-          )
-        );
+  // Alternar tema da extensão (não altera tema do site SARP)
+  btnTheme.addEventListener('click', () => {
+    const novoTema = temaAtual === 'dark' ? 'light' : 'dark';
+    aplicarTema(novoTema);
+    chrome.storage.sync.set({ extensionTheme: novoTema });
+  });
 
+  // Alternar monitoramento (background é a fonte única de verdade)
+  toggleMonitoring.addEventListener('change', (e) => {
+    const isActive = e.target.checked;
+    toggleMonitoring.disabled = true;
+    updateStatusUI(isActive);
+
+    chrome.runtime.sendMessage(
+      {
+        action: 'TOGGLE_MONITORING',
+        payload: { isActive }
+      },
+      (resposta) => {
+        toggleMonitoring.disabled = false;
+        if (chrome.runtime.lastError || !resposta?.success) {
+          const revertido = !isActive;
+          toggleMonitoring.checked = revertido;
+          updateStatusUI(revertido);
+        }
+      }
+    );
+  });
+
+  function abrirOpcoes() {
+    if (chrome.runtime.openOptionsPage) {
+      chrome.runtime.openOptionsPage();
+    } else {
+      window.open(chrome.runtime.getURL('options/options.html'));
+    }
+  }
+
+  function abrirAjuda() {
+    chrome.tabs.create({
+      url: chrome.runtime.getURL('help/help.html')
+    });
+  }
+
+  btnOptions.addEventListener('click', abrirOpcoes);
+  optionsNoticeLink.addEventListener('click', abrirOpcoes);
+  btnHelp.addEventListener('click', abrirAjuda);
+  helpNoticeLink.addEventListener('click', abrirAjuda);
+  testarntfy.addEventListener('click', testeNtfy);
+
+  popupModalOk.addEventListener('click', () => {
+    popupModal.hidden = true;
+  });
+
+  popupModal.addEventListener('click', (e) => {
+    if (e.target === popupModal) {
+      popupModal.hidden = true;
+    }
+  });
+
+  function mostrarModalPopup({ titulo, mensagem, tipo }) {
+    const iconesSvg = {
+      success:
+        '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="m9 12 2 2 4-4"></path></svg>',
+      warning:
+        '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>',
+      error:
+        '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>'
+    };
+    // Limita a classe e o SVG a tipos predefinidos; o texto usa textContent.
+    const tipoSeguro = iconesSvg[tipo] ? tipo : 'success';
+    popupModalIcon.className = `popup-modal-icon ${tipoSeguro}`;
+    popupModalIcon.innerHTML = iconesSvg[tipoSeguro];
+    popupModalTitle.textContent = titulo;
+    popupModalMessage.textContent = mensagem;
+    popupModal.hidden = false;
+    popupModalOk.focus();
+  }
+
+  async function exibirAvisoTesteNtfy({ titulo, mensagem, tipo }) {
+    // Prefere mostrar o resultado dentro do SARP e usa o popup se não houver content script disponível.
+    try {
+      const abasSarp = await chrome.tabs.query({ url: 'https://sarp.saude.rn.gov.br/*' });
+      let exibidoNoSarp = false;
+
+      for (const aba of abasSarp) {
+        if (!aba.id) continue;
+        try {
+          await chrome.tabs.sendMessage(aba.id, {
+            action: 'EXIBIR_MODAL_TESTE_NTFY',
+            payload: { titulo, mensagem, tipo }
+          });
+          exibidoNoSarp = true;
+        } catch {
+          // Aba pode ainda estar carregando ou sem content script ativo
+        }
       }
 
+      if (!exibidoNoSarp) {
+        mostrarModalPopup({ titulo, mensagem, tipo });
+      }
+    } catch {
+      mostrarModalPopup({ titulo, mensagem, tipo });
     }
-  );
+  }
 
-  // Abrir página de Ajuda
-  btnHelp.addEventListener(
-    'click',
-    () => {
-
-      chrome.tabs.create({
-        url: chrome.runtime.getURL(
-          'help/help.html'
-        )
-      });
-
+  function isUrlHttpValida(urlString) {
+    try {
+      const parsed = new URL(urlString);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+      return false;
     }
-  );
+  }
 
-  helpNoticeLink.addEventListener(
-    'click',
-    () => {
-      btnHelp.click();
-    }
-  );
-
-  optionsNoticeLink.addEventListener(
-    'click',
-    () => {
-      btnOptions.click();
-    }
-  );
-
-  testarntfy.addEventListener(
-    'click',
-    () => {
-      testeNtfy();
-    }
-  );
-
-  // FUNÇÃO DE TESTE SIMPLIFICADA
   async function testeNtfy() {
-    console.log('[Monitor SARP] ===== INÍCIO DO TESTE =====');
+    if (testeEmAndamento) {
+      return;
+    }
+
+    testeEmAndamento = true;
+    testarntfy.disabled = true;
+    const textoOriginal = testarntfyLabel.textContent;
+    testarntfyLabel.textContent = 'Enviando teste...';
 
     try {
-      const { ntfyURL: ntfyUrl } = await chrome.storage.sync.get(['ntfyURL']);
+      const { ntfyURL = '' } = await chrome.storage.sync.get(['ntfyURL']);
+      const ntfyUrlLimpa = String(ntfyURL || '').trim();
 
-      if (!ntfyUrl) {
-        console.warn('[Monitor SARP] URL do ntfy não configurada');
-        alert('Configure a URL do ntfy antes de fazer o teste.');
+      if (!ntfyUrlLimpa) {
+        await exibirAvisoTesteNtfy({
+          titulo: 'URL ntfy não configurada',
+          mensagem: 'Configure a URL do ntfy antes de fazer o teste.',
+          tipo: 'warning'
+        });
         return;
       }
 
-      const mensagem = '🧪 TESTE CONCLUIDO\n\nMonitor SARP funcionando corretamente.';
-
-      const sucesso = await enviarParaNtfy(mensagem, ntfyUrl);
-
-      if (sucesso) {
-        console.log('[Monitor SARP] Teste enviado com sucesso para o ntfy');
-        alert('Teste do ntfy enviado com sucesso!');
-      } else {
-        console.warn('[Monitor SARP] Falha ao enviar o teste');
-        alert('Não foi possível enviar o teste do ntfy. Verifique a URL configurada.');
+      if (!isUrlHttpValida(ntfyUrlLimpa)) {
+        await exibirAvisoTesteNtfy({
+          titulo: 'URL ntfy inválida',
+          mensagem: 'A URL do ntfy configurada é inválida. Use http:// ou https://.',
+          tipo: 'warning'
+        });
+        return;
       }
 
+      // O botão envia somente uma mensagem de teste, não os dados de chamados reais.
+      const mensagem = '🧪 TESTE CONCLUIDO\n\nMonitor SARP funcionando corretamente.';
+      const sucesso = await enviarParaNtfy(mensagem, ntfyUrlLimpa);
+
+      if (sucesso) {
+        await exibirAvisoTesteNtfy({
+          titulo: 'Teste ntfy enviado',
+          mensagem: 'Teste do ntfy enviado com sucesso!',
+          tipo: 'success'
+        });
+      } else {
+        await exibirAvisoTesteNtfy({
+          titulo: 'Falha no teste ntfy',
+          mensagem: 'Não foi possível enviar o teste do ntfy. Verifique a URL configurada.',
+          tipo: 'error'
+        });
+      }
     } catch (erro) {
       console.warn('[Monitor SARP] Erro durante o teste:', erro);
-      alert('Ocorreu um erro ao testar o ntfy. Verifique a URL configurada.');
+      await exibirAvisoTesteNtfy({
+        titulo: 'Erro no teste ntfy',
+        mensagem: 'Ocorreu um erro ao testar o ntfy. Verifique a URL configurada.',
+        tipo: 'error'
+      });
+    } finally {
+      testeEmAndamento = false;
+      testarntfy.disabled = false;
+      testarntfyLabel.textContent = textoOriginal;
     }
-
-    console.log('[Monitor SARP] ===== FIM DO TESTE =====');
   }
 
-  // ENVIA A MENSAGEM PARA O ntfy
   async function enviarParaNtfy(mensagem, ntfyUrl) {
-    try {
+    // Evita deixar o popup preso caso o servidor configurado não responda.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
 
+    try {
       const response = await fetch(ntfyUrl, {
         method: 'POST',
         headers: {
           'Title': 'Monitor SARP',
           'Priority': 'high'
         },
-        body: mensagem
+        body: mensagem,
+        signal: controller.signal
       });
 
       if (!response.ok) {
-        const data = await response.text();
-        console.error( '[Monitor SARP] Erro ntfy:', response.status, data );
+        const data = await response.text().catch(() => '');
+        console.error('[Monitor SARP] Erro ntfy:', response.status, data);
         return false;
       }
 
-      console.log( '[Monitor SARP] Mensagem enviada com sucesso para o ntfy' );
       return true;
-
     } catch (error) {
-
-      console.warn( '[Monitor SARP] Falha ao enviar para o ntfy:',
-        error
-      );
+      console.warn('[Monitor SARP] Falha ao enviar para o ntfy:', error);
       return false;
-
+    } finally {
+      clearTimeout(timer);
     }
   }
-
 });

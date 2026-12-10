@@ -1,302 +1,179 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-monitor-theme="dark">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Monitor SARP — Ajuda</title>
-    <link rel="stylesheet" href="help.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Monitor SARP — Ajuda</title>
+  <link rel="stylesheet" href="help.css">
 </head>
 
 <body>
-
-    <header class="header">
-        <div class="header-content">
-            <div class="brand">
-                <div class="brand-icon">
-                    <img src="icons/icon48.png">
-                </div>
-
-                <div>
-                    <h1>Monitor SARP</h1>
-                    <p>Central de ajuda</p>
-                </div>
-            </div>
-            <div class="version">
-                v1.0.2
-            </div>
+  <header class="header">
+    <div class="header-content">
+      <div class="brand">
+        <div class="brand-icon">
+          <img src="icons/icon48.png" alt="Ícone Monitor SARP">
         </div>
-    </header>
-
-
-    <div class="layout">
-        <!-- MENU LATERAL -->
-        <aside class="sidebar">
-            <nav>
-                <a href="#ntfy">
-                    🔔 Configuração do ntfy
-                </a>
-
-                <a href="#celular">
-                    📱 Configuração no celular
-                </a>
-            </nav>
-        </aside>
-
-        <!-- CONTEÚDO -->
-        <main class="content">
-
-            <!-- NTFY -->
-            <section id="ntfy" class="section">
-                <span class="section-label">NOTIFICAÇÕES</span>
-                <h2>🔔 Configuração do ntfy</h2>
-
-                <h3>1. Instale o ntfy no celular</h3>
-
-                <p>
-                    Baixe o aplicativo oficial <strong>ntfy</strong> na Google Play Store.
-                    O ícone é este:
-                </p>
-
-                <p style="display: flex; align-items: center; gap: 16px; margin: 20px 0;">
-                    <img src="icons/ntfy-icon.png" alt="Ícone do aplicativo ntfy" width="64" height="64" style="border-radius: 14px; flex-shrink: 0;">
-                    <a href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank" rel="noopener noreferrer" style="color: var(--accent); text-decoration: none; font-weight: 600;">
-                        📲 Baixar na Google Play Store →
-                    </a>
-                </p>
-
-                <p>
-                    Link direto:
-                    <a href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank" rel="noopener noreferrer" style="color: var(--accent); word-break: break-all;">
-                        https://play.google.com/store/apps/details?id=io.heckel.ntfy
-                    </a>
-                </p>
-
-                <p>
-                    Depois de instalar, abra o app e <strong>permita que ele envie
-                    notificações</strong>. Sem essa permissão, as mensagens do Monitor
-                    SARP não vão aparecer.
-                </p>
-
-                <h3>2. Crie um tópico</h3>
-
-                <p>
-                    No aplicativo ntfy, toque para adicionar / inscrever-se em um novo
-                    tópico. Esse tópico será o endereço exclusivo onde a extensão
-                    publicará as notificações.
-                </p>
-
-                <div class="alert alert-warning">
-
-                    <strong>⚠️ Escolha um nome difícil de adivinhar</strong>
-
-                    <p>
-                        O tópico funciona como um endereço público para suas notificações.
-                        Qualquer pessoa que souber o nome pode publicar mensagens nele.
-                        Por isso, <strong>evite nomes simples</strong> como
-                        <code>sarp</code>, <code>monitor</code> ou
-                        <code>notificacao</code>.
-                    </p>
-
-                    <p>
-                        Prefira algo longo e aleatório, por exemplo:
-                        <code>sarp-a7k9m2x-q4zp</code>. Quanto mais único, mais seguro. Anote o nome para não esquecer
-                    </p>
-
-                </div>
-
-                <h3>3. Personalize o nome e o ícone do tópico (recomendado)</h3>
-
-                <p>
-                    Ao criar o tópico, o ntfy costuma mostrar a URL completa
-                    (algo grande e difícil de ler) como nome na lista de inscritos.
-                    Dá para deixar bem mais limpo:
-                </p>
-
-                <ol>
-                    <li>
-                        Abra as <strong>configurações do tópico</strong> dentro do app ntfy
-                        (geralmente tocando no tópico e depois no ícone de configurações
-                        ou menu).
-                    </li>
-                    <li>
-                        Altere o <strong>nome de exibição</strong> para algo curto e
-                        reconhecível, por exemplo: <code>Monitor SARP</code> ou
-                        <code>Chamados SARP</code>.
-                    </li>
-                    <li>
-                        (Opcional) Defina um <strong>ícone</strong> personalizado para o
-                        tópico. Assim ele fica fácil de identificar entre outras
-                        notificações.
-                    </li>
-                </ol>
-
-                <p>
-                    Isso <strong>não altera a URL</strong> que a extensão usa — só muda
-                    como o tópico aparece na interface do app. A URL continua sendo a
-                    mesma que você vai copiar no próximo passo.
-                </p>
-
-                <h3>4. Copie a URL do tópico</h3>
-
-                <p>
-                    Ainda nas informações/configurações do tópico, copie a
-                    <strong>URL completa</strong>.
-                </p>
-
-                <p>
-                    Ela terá um formato semelhante a:
-                </p>
-
-                <div class="code-block">
-                    https://ntfy.sh/seu-topico-dificil-de-adivinhar
-                </div>
-
-                <p>
-                    Essa é a URL que o Monitor SARP utilizará para enviar
-                    as notificações. Guarde-a com cuidado.
-                </p>
-
-                <h3>5. Configure a extensão</h3>
-
-                <p>
-                    Agora volte para o computador e abra as configurações do
-                    Monitor SARP:
-                </p>
-
-                <ol>
-
-                    <li>
-                        Abra o popup do <strong>Monitor SARP</strong>.
-                    </li>
-
-                    <li>
-                        Clique no ícone de
-                        <strong>Configurações ⚙</strong>.
-                    </li>
-
-                    <li>
-                        Localize o campo
-                        <strong>URL ntfy</strong>.
-                    </li>
-
-                    <li>
-                        Cole a URL completa do seu tópico.
-                    </li>
-
-                    <li>
-                        Clique em <strong>Salvar Preferências</strong>.
-                    </li>
-
-                </ol>
-
-                <div class="success-box">
-
-                    <strong>✓ Configuração concluída!</strong>
-
-                    <p>
-                        A partir desse momento, quando o Monitor SARP detectar
-                        um novo chamado, ele enviará automaticamente uma
-                        notificação para o tópico configurado no ntfy.
-                        Você deve vê-la no celular em poucos segundos. Faça um teste para confirmar que a URL está correta,
-                        se tudo estiver certo você receberá um alerta de teste concluído.
-                    </p>
-
-                </div>
-
-                <div class="alert alert-warning">
-
-                    <strong>⚠️ Atenção — segurança do tópico</strong>
-
-                    <p>
-                        Não compartilhe publicamente a URL do seu tópico.
-                        Qualquer pessoa que conheça essa URL poderá publicar
-                        mensagens nele (e você receberá as notificações).
-                    </p>
-
-                </div>
-
-            </section>
-
-            <!-- CELULAR -->
-            <section id="celular" class="section">
-
-                <span class="section-label">CONFIGURAÇÃO</span>
-
-                <h2>📱 Configuração recomendada no celular</h2>
-
-                <p>
-                    Para aumentar a confiabilidade das notificações,
-                    principalmente quando o celular estiver bloqueado,
-                    verifique as seguintes configurações:
-                </p>
-
-                <ul>
-
-                    <li>
-                        Permita as <strong>notificações</strong> do ntfy.
-                    </li>
-
-                    <li>
-                        Permita notificações na
-                        <strong>tela de bloqueio</strong>.
-                    </li>
-
-                    <li>
-                        Permita a <strong>vibração</strong> das notificações.
-                    </li>
-
-                    <li>
-                        Não bloqueie o funcionamento do ntfy em
-                        <strong>segundo plano</strong>.
-                    </li>
-
-                    <li>
-                        Caso o seu celular possua configurações de economia
-                        de bateria, evite restringir o uso do ntfy.
-                    </li>
-
-                </ul>
-
-                <div class="alert alert-warning">
-
-                    <strong>⚠️ Alguns celulares possuem restrições adicionais</strong>
-
-                    <p>
-                        Fabricantes como Xiaomi, Samsung e outros podem aplicar
-                        regras próprias de economia de bateria que limitam
-                        aplicativos em segundo plano.
-                    </p>
-
-                    <p>
-                        Se as notificações demorarem ou não aparecerem com a
-                        tela bloqueada, verifique as configurações de bateria
-                        e notificações do ntfy no seu aparelho.
-                    </p>
-
-                </div>
-
-                <div class="success-box">
-
-                    <strong>✓ Tudo pronto</strong>
-
-                    <p>
-                        Com o ntfy configurado corretamente, o Monitor SARP
-                        poderá enviar os avisos de novos chamados diretamente
-                        para o seu celular.
-                    </p>
-
-                </div>
-
-            </section>
-
-            <footer class="footer">
-                <strong>Monitor SARP</strong>
-                <span>
-                    Extensão para Google Chrome — Manifest V3
-                </span>
-            </footer>
-
-        </main>
+        <div>
+          <h1>Monitor SARP</h1>
+          <p>Central de ajuda e configuração</p>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <span class="version">v2.0.1</span>
+        <button
+          type="button"
+          id="btnThemeHelp"
+          class="theme-btn"
+          title="Alternar tema claro ou escuro"
+          aria-label="Alternar tema claro ou escuro">
+          <span id="themeLabelHelp">Tema Claro</span>
+        </button>
+      </div>
     </div>
+  </header>
+
+  <div class="layout">
+    <!-- MENU LATERAL -->
+    <aside class="sidebar">
+      <nav aria-label="Navegação da ajuda">
+        <a href="#ntfy">🔔 Configuração do ntfy</a>
+        <a href="#celular">📱 Configuração no celular</a>
+      </nav>
+    </aside>
+
+    <!-- CONTEÚDO -->
+    <main class="content">
+      <!-- NTFY -->
+      <section id="ntfy" class="section card">
+        <span class="section-label">NOTIFICAÇÕES</span>
+        <h2>🔔 Configuração do ntfy</h2>
+
+        <h3>1. Instale o ntfy no celular</h3>
+        <p>
+          Baixe o aplicativo oficial <strong>ntfy</strong> na Google Play Store para receber as notificações dos chamados em tempo real:
+        </p>
+
+        <div class="store-card">
+          <img src="icons/ntfy-icon.png" alt="Ícone do aplicativo ntfy" width="56" height="56">
+          <div>
+            <strong>ntfy — Notificações instantâneas</strong>
+            <a href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank" rel="noopener noreferrer">
+              📲 Baixar na Google Play Store →
+            </a>
+          </div>
+        </div>
+
+        <p>
+          Depois de instalar, abra o app e <strong>permita que ele envie notificações</strong>. Sem essa permissão, as mensagens do Monitor SARP não vão aparecer.
+        </p>
+
+        <h3>2. Crie um tópico</h3>
+        <p>
+          No aplicativo ntfy, toque para adicionar / inscrever-se em um novo tópico. Esse tópico será o endereço exclusivo onde a extensão publicará as notificações.
+        </p>
+
+        <div class="alert alert-warning">
+          <strong>⚠️ Escolha um nome difícil de adivinhar</strong>
+          <p>
+            O tópico funciona como um endereço público para suas notificações. Qualquer pessoa que souber o nome pode publicar mensagens nele. Por isso, <strong>evite nomes simples</strong> como <code>sarp</code>, <code>monitor</code> ou <code>notificacao</code>.
+          </p>
+          <p>
+            Prefira algo longo e aleatório, por exemplo: <code>sarp-a7k9m2x-q4zp</code>. Quanto mais único, mais seguro. Anote o nome para não esquecer.
+          </p>
+        </div>
+
+        <h3>3. Personalize o nome e o ícone do tópico (recomendado)</h3>
+        <p>
+          Ao criar o tópico, o ntfy costuma mostrar a URL completa como nome na lista de inscritos. Você pode deixar mais organizado:
+        </p>
+
+        <ol>
+          <li>Abra as <strong>configurações do tópico</strong> dentro do app ntfy (tocando no tópico e depois no ícone de configurações ou menu).</li>
+          <li>Altere o <strong>nome de exibição</strong> para algo curto e reconhecível, como <code>Monitor SARP</code> ou <code>Chamados SARP</code>.</li>
+          <li>(Opcional) Defina um <strong>ícone</strong> personalizado para identificar rapidamente entre outras notificações.</li>
+        </ol>
+
+        <p>
+          Isso <strong>não altera a URL</strong> que a extensão usa — apenas muda a exibição dentro do app.
+        </p>
+
+        <h3>4. Copie a URL do tópico</h3>
+        <p>
+          Ainda nas informações/configurações do tópico, copie a <strong>URL completa</strong>. Ela terá um formato semelhante a:
+        </p>
+
+        <div class="code-block">https://ntfy.sh/seu-topico-dificil-de-adivinhar</div>
+
+        <p>Essa é a URL que o Monitor SARP utilizará para enviar as notificações. Guarde-a com cuidado.</p>
+
+        <h3>5. Configure a extensão</h3>
+        <ol>
+          <li>Abra o popup do <strong>Monitor SARP</strong>.</li>
+          <li>Clique em <strong>Configurações</strong>.</li>
+          <li>Localize o campo <strong>URL do Tópico ntfy</strong>.</li>
+          <li>Cole a URL completa do seu tópico e clique em <strong>Salvar Preferências</strong>.</li>
+          <li>Volte ao popup e clique em <strong>Testar Notificação ntfy</strong>.</li>
+        </ol>
+
+        <div class="success-box">
+          <strong>✓ Configuração concluída!</strong>
+          <p>
+            Quando o Monitor SARP detectar um novo chamado, enviará automaticamente uma notificação para o tópico configurado no ntfy. Faça um teste para confirmar que a URL está correta.
+          </p>
+        </div>
+
+        <div class="alert alert-warning">
+          <strong>⚠️ Atenção — segurança do tópico</strong>
+          <p>
+            Não compartilhe publicamente a URL do seu tópico. Qualquer pessoa que conheça essa URL poderá publicar mensagens nele.
+          </p>
+        </div>
+      </section>
+
+      <!-- CELULAR -->
+      <section id="celular" class="section card">
+        <span class="section-label">CONFIGURAÇÃO</span>
+        <h2>📱 Configuração recomendada no celular</h2>
+
+        <p>
+          Para aumentar a confiabilidade das notificações, principalmente quando o celular estiver bloqueado, verifique:
+        </p>
+
+        <ul>
+          <li>Permita as <strong>notificações</strong> do ntfy.</li>
+          <li>Permita notificações na <strong>tela de bloqueio</strong>.</li>
+          <li>Permita a <strong>vibração</strong> das notificações.</li>
+          <li>Não bloqueie o funcionamento do ntfy em <strong>segundo plano</strong>.</li>
+          <li>Evite restringir o uso de bateria para o ntfy.</li>
+        </ul>
+
+        <div class="alert alert-warning">
+          <strong>⚠️ Alguns celulares possuem restrições adicionais</strong>
+          <p>
+            Fabricantes como Xiaomi, Samsung e outros podem aplicar regras próprias de economia de bateria que limitam aplicativos em segundo plano.
+          </p>
+          <p>
+            Se as notificações demorarem ou não aparecerem com a tela bloqueada, verifique as configurações de bateria e notificações do ntfy no aparelho.
+          </p>
+        </div>
+
+        <div class="success-box">
+          <strong>✓ Tudo pronto</strong>
+          <p>
+            Com o ntfy configurado corretamente, o Monitor SARP enviará os avisos de novos chamados diretamente para o seu celular.
+          </p>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <strong>Monitor SARP</strong>
+        <span>Extensão para navegador — Manifest V3</span>
+      </footer>
+    </main>
+  </div>
+
+  <script src="help.js"></script>
 </body>
 </html>

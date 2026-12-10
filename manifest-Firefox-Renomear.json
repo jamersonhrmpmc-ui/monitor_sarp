@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Monitor SARP",
-  "version": "1.0.2",
+  "version": "2.0.1",
   "description": "Extensão para monitoramento e notificação no SARP-SAÚDE-RN",
   "author": "Jamerson J. Silva",
 

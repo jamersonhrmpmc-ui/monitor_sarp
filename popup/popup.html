@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-monitor-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -9,18 +9,6 @@
 
 <body>
   <div class="popup-container">
-    <!-- Mensagem exibida fora do SARP
-    <div id="unavailableMessage" class="unavailable-message" style="display: none;">
-      <div class="unavailable-icon">⚠</div>
-      <div class="unavailable-title">
-        Indisponível
-      </div>
-      <div class="unavailable-text">
-        Esta extensão só pode ser utilizada dentro do SARP.
-      </div>
-    </div> -->
-
-    <!-- Conteúdo normal do Popup -->
     <div id="mainContent">
       <!-- Header -->
       <header class="header">
@@ -32,7 +20,7 @@
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              stroke-width="2"
+              stroke-width="2.2"
               stroke-linecap="round"
               stroke-linejoin="round">
               <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
@@ -40,19 +28,61 @@
           </div>
           <div>
             <h1>Monitor SARP</h1>
-            <span class="version">
-              v1.0.2
-            </span>
+            <span class="version">v2.0.1</span>
           </div>
         </div>
 
         <!-- Ações do Header -->
         <div class="header-actions">
+          <!-- Tema Claro / Escuro -->
+          <button
+            type="button"
+            id="btnTheme"
+            class="icon-button"
+            title="Alternar tema claro/escuro"
+            aria-label="Alternar tema claro ou escuro">
+            <svg
+              id="iconSun"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              style="display: none;">
+              <circle cx="12" cy="12" r="5"></circle>
+              <line x1="12" y1="1" x2="12" y2="3"></line>
+              <line x1="12" y1="21" x2="12" y2="23"></line>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+              <line x1="1" y1="12" x2="3" y2="12"></line>
+              <line x1="21" y1="12" x2="23" y2="12"></line>
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+            </svg>
+            <svg
+              id="iconMoon"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
+
           <!-- Ajuda -->
           <button
+            type="button"
             id="btnHelp"
             class="icon-button"
-            title="Ajuda">
+            title="Ajuda"
+            aria-label="Abrir ajuda">
             <svg
               width="16"
               height="16"
@@ -64,33 +94,30 @@
               stroke-linejoin="round">
               <circle cx="12" cy="12" r="10"></circle>
               <path d="M9.09 9a3 3 0 1 1 5.83 1c0 2-3 2-3 4"></path>
-              <line
-                x1="12"
-                y1="17"
-                x2="12.01"
-                y2="17">
-              </line>
+              <line x1="12" y1="17" x2="12.01" y2="17"></line>
             </svg>
           </button>
 
           <!-- Configurações -->
           <button
+            type="button"
             id="btnOptions"
             class="icon-button"
-            title="Configurações">
+            title="Configurações"
+            aria-label="Abrir configurações">
             <svg
               width="16"
               height="16"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              stroke-width="2">
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round">
               <circle cx="12" cy="12" r="3"></circle>
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z">
-              </path>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
             </svg>
           </button>
-
         </div>
       </header>
 
@@ -98,75 +125,94 @@
       <div class="card status-card">
         <div class="status-header">
           <div>
-
-            <span class="label">
-              Status do Monitor
-            </span>
-            <div
-              id="statusText"
-              class="status-indicator">
-              Ativo e Escaneando
+            <span class="label">Status do Monitor</span>
+            <div id="statusText" class="status-indicator paused">
+              Verificando...
             </div>
           </div>
 
           <label class="switch">
-            <input
-              type="checkbox"
-              id="toggleMonitoring"
-              checked>
+            <input type="checkbox" id="toggleMonitoring">
             <span class="slider"></span>
           </label>
-
         </div>
 
         <div class="url-badge">
-          <span class="dot"></span>
-          <span id="currentDomain">
-            sarp.saude.rn.gov.br
-          </span>
+          <span id="statusDot" class="dot paused"></span>
+          <span id="currentDomain">sarp.saude.rn.gov.br</span>
         </div>
       </div>
-       
-     <!-- Avisos -->
-    <div class="help-notices">
 
-      <div class="help-notice">
-        <span class="notice-icon">?</span>
-        <span>
-          Precisa de ajuda?
-          <strong id="helpNoticeLink">Entre na Ajuda</strong>
-        </span>
+      <!-- Botões Modernos -->
+      <div class="action-buttons">
+        <button type="button" id="testarntfy" class="action-btn action-btn-primary">
+          <span class="action-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+            </svg>
+          </span>
+          <span class="action-content">
+            <strong id="testarntfyLabel">Testar Notificação ntfy</strong>
+            <small>Enviar alerta de teste para o celular</small>
+          </span>
+          <span class="action-arrow">›</span>
+        </button>
+
+        <button type="button" id="optionsNoticeLink" class="action-btn">
+          <span class="action-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="4" y1="21" x2="4" y2="14"></line>
+              <line x1="4" y1="10" x2="4" y2="3"></line>
+              <line x1="12" y1="21" x2="12" y2="12"></line>
+              <line x1="12" y1="8" x2="12" y2="3"></line>
+              <line x1="20" y1="21" x2="20" y2="16"></line>
+              <line x1="20" y1="12" x2="20" y2="3"></line>
+              <line x1="1" y1="14" x2="7" y2="14"></line>
+              <line x1="9" y1="8" x2="15" y2="8"></line>
+              <line x1="17" y1="16" x2="23" y2="16"></line>
+            </svg>
+          </span>
+          <span class="action-content">
+            <strong>Configurações</strong>
+            <small>Tipo de chamado, URL ntfy e teste adm</small>
+          </span>
+          <span class="action-arrow">›</span>
+        </button>
+
+        <button type="button" id="helpNoticeLink" class="action-btn">
+          <span class="action-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <path d="M9.09 9a3 3 0 1 1 5.83 1c0 2-3 2-3 4"></path>
+              <line x1="12" y1="17" x2="12.01" y2="17"></line>
+            </svg>
+          </span>
+          <span class="action-content">
+            <strong>Central de Ajuda</strong>
+            <small>Guia de configuração do ntfy e celular</small>
+          </span>
+          <span class="action-arrow">›</span>
+        </button>
       </div>
 
-      <div class="help-notice">
-        <span class="notice-icon">⚙</span>
-        <span>
-          Deseja alterar alguma opção?
-          <strong id="optionsNoticeLink">Entre em Configurações</strong>
-        </span>
-      </div>
-
-       <div class="help-notice">
-        <span class="notice-icon">⚒</span>
-        <span>
-          Após configurar o ntfy faça um teste
-          <strong id="testarntfy">TESTAR NTFY</strong>
-        </span>
-      </div>
-
+      <!-- Footer -->
+      <footer class="footer">
+        <span>Monitor SARP • Extensão de Monitoramento</span>
+      </footer>
     </div>
+  </div>
 
-    <!-- Footer --> 
-    <footer class="footer"> 
-      <span> 
-        Monitor SARP • Extensão Google Chrome 
-      </span> 
-    </footer>
-
+  <!-- Modal fallback caso nenhuma aba do SARP esteja aberta -->
+  <div id="popupModal" class="popup-modal" hidden>
+    <div class="popup-modal-box" role="dialog" aria-modal="true">
+      <div id="popupModalIcon" class="popup-modal-icon success" aria-hidden="true"></div>
+      <h2 id="popupModalTitle">Teste ntfy</h2>
+      <p id="popupModalMessage"></p>
+      <button type="button" id="popupModalOk" class="popup-modal-ok">OK</button>
     </div>
   </div>
 
   <script src="popup.js"></script>
-
 </body>
 </html>

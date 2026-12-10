@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-monitor-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -8,86 +8,180 @@
 </head>
 
 <body>
-  <div class="options-container">
+  <div class="page-shell">
     <header class="header">
-      <div class="title-group">
-        <h1>Monitor SARP</h1>
-        <p>Painel de preferências e parâmetros de monitoramento</p>
+      <div class="brand-wrap">
+        <div class="brand-badge">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+          </svg>
+        </div>
+        <div class="title-group">
+          <h1>Monitor SARP — Configurações</h1>
+          <p>Parâmetros de monitoramento, notificações e simulações administrativas</p>
+        </div>
       </div>
+
+      <button
+        type="button"
+        id="btnThemeOptions"
+        class="theme-btn"
+        title="Alternar tema claro ou escuro"
+        aria-label="Alternar tema claro ou escuro">
+        <span id="themeLabel">Tema Claro</span>
+      </button>
     </header>
 
-    <main class="form-container">
-      <!-- Seção 1: Frequência -->
-      <section class="section">
-        <h2>Monitoramento</h2>
-        <div class="form-group">
-          <label for="monitoringInterval">
-            Intervalo de Verificação (segundos):
-          </label>
-          <input
-            type="number"
-            id="monitoringInterval"
-            min="30"
-            max="300"
-            value="30"
-            disabled
-          >
-          <span class="hint">
-            Frequência em que o Monitor realiza checagens de atualização dos chamados.
-            Este valor é definido pelo sistema.
-          </span>
+    <main class="cards-stack">
+      <!-- Card 1: Monitoramento -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <span class="card-tag">MONITORAMENTO</span>
+            <h2>Parâmetros de Consulta e ntfy</h2>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="monitoringInterval">Intervalo de Verificação (segundos)</label>
+            <input
+              type="number"
+              id="monitoringInterval"
+              min="30"
+              max="300"
+              value="30"
+              disabled
+            >
+            <span class="hint">
+              Frequência fixa definida pelo sistema para checagem de novos chamados.
+            </span>
+          </div>
+
+          <div class="form-group">
+            <label for="targetSelector">Seletor do Tipo de Chamados</label>
+            <select id="targetSelector">
+              <option value="TODOS">TODOS</option>
+              <option value="SUPORTE">SUPORTE</option>
+            </select>
+            <span class="hint">
+              Filtra quais chamados abertos disparam notificações.
+            </span>
+          </div>
         </div>
 
         <div class="form-group">
-          <label for="targetSelector">
-            Seletor do Tipo de chamados
-          </label>
-          <select id="targetSelector">
-            <option value="TODOS">
-              TODOS
-            </option>
-            <option value="SUPORTE">
-              SUPORTE
-            </option>
-          </select>
-
-          <span class="hint">
-            Tipo de chamados que será enviado a notificação.
-          </span>
-        </div>
-
-        <div class="form-group">
-          <label for="ntfyurl">
-            URL ntfy
-          </label>
+          <label for="ntfyurl">URL do Tópico ntfy</label>
           <input
             type="text"
             id="ntfyurl"
-            placeholder="Digite sua URL ntfy"
+            placeholder="https://ntfy.sh/seu-topico-exclusivo"
           >
           <span class="hint">
-            Coloque a URL do ntfy aqui e salve as preferências.
+            Cole a URL completa do seu tópico ntfy e salve antes de testar ou simular envios.
           </span>
+        </div>
+
+        <div class="actions">
+          <button type="button" id="btnSave" class="btn btn-primary">
+            Salvar Preferências
+          </button>
+          <span id="saveStatus" class="status-feedback" role="status" aria-live="polite"></span>
         </div>
       </section>
 
-      <!-- Ações -->
-      <div class="actions">
-        <button
-          id="btnSave"
-          class="btn btn-primary"
-        >
-          Salvar Preferências
-        </button>
-        <span
-          id="saveStatus"
-          class="save-status"
-        ></span>
-      </div>
+      <!-- Card 2: Teste de Administrador -->
+      <section class="card card-admin" id="adminTestSection">
+        <div class="card-header">
+          <div>
+            <span class="card-tag admin-tag">TESTE DE ADMINISTRADOR</span>
+            <h2>Simulação de Chamados e Notificações</h2>
+          </div>
+          <span class="admin-pill">10 chamados pré-criados</span>
+        </div>
+
+        <p class="section-desc">
+          Simula a detecção em lote de <strong>1 a 10 chamados</strong> de uma só vez, reproduzindo um ciclo completo de 30 segundos (envio ao ntfy, registro no HUD e alertas flutuantes) sem interferir nos chamados reais do SARP.
+        </p>
+
+        <div class="sim-controls">
+          <div class="form-group">
+            <div class="range-header">
+              <label for="simQuantidadeRange">Quantidade de chamados para simular</label>
+              <strong id="simQuantidadeValor" class="qty-badge">1 chamado</strong>
+            </div>
+            <div class="range-row">
+              <input
+                type="range"
+                id="simQuantidadeRange"
+                min="1"
+                max="10"
+                step="1"
+                value="1"
+              >
+              <select id="simQuantidadeSelect" aria-label="Quantidade de chamados">
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+                <option value="6">6</option>
+                <option value="7">7</option>
+                <option value="8">8</option>
+                <option value="9">9</option>
+                <option value="10">10</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="checkbox-grid">
+            <label class="check-card">
+              <input type="checkbox" id="simEnviarNtfy">
+              <span>
+                <strong>Enviar para o ntfy</strong>
+                <small>Dispara notificação real para a URL configurada</small>
+              </span>
+            </label>
+
+            <label class="check-card">
+              <input type="checkbox" id="simSalvarRegistros" checked>
+              <span>
+                <strong>Salvar nos registros (HUD)</strong>
+                <small>Grava em "Últimas notificações" na tela do SARP</small>
+              </span>
+            </label>
+
+            <label class="check-card">
+              <input type="checkbox" id="simExibirAlertas" checked>
+              <span>
+                <strong>Exibir alertas nas abas</strong>
+                <small>Card em todas as abas e contador (X) apenas no SARP</small>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <div class="preview-box">
+          <div class="preview-header">
+            <span>Prévia dos chamados selecionados</span>
+            <small id="previewResumo">Mostrando 1 de 10 chamados simulados</small>
+          </div>
+          <div id="simPreviewList" class="preview-list"></div>
+        </div>
+
+        <div class="actions">
+          <button type="button" id="btnSimularChamados" class="btn btn-admin">
+            Executar Simulação
+          </button>
+          <button type="button" id="btnLimparRegistros" class="btn btn-secondary">
+            Limpar Registros do HUD
+          </button>
+          <span id="simStatus" class="status-feedback" role="status" aria-live="polite"></span>
+        </div>
+      </section>
     </main>
   </div>
 
-  <script src="options.js"></script>
-
+  <script type="module" src="options.js"></script>
 </body>
 </html>

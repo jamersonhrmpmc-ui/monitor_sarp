@@ -1,5 +1,13 @@
 // Monitor SARP - Background Service Worker (Manifest V3)
-const DEBUG = true;
+import {
+  CHAMADOS_SIMULADOS,
+  formatarData,
+  formatarMensagemNtfy,
+  isUrlHttpValida,
+  montarItemResumoHud
+} from '../shared/chamados-simulados.js';
+
+const DEBUG = false;
 function log(...args) {
   if (DEBUG) console.log(...args);
 }
@@ -7,40 +15,101 @@ function log(...args) {
 log('[Monitor SARP] Background Service Worker inicializado.');
 
 const ENDPOINT = 'https://sarp.saude.rn.gov.br/ti/chamados/getChamados';
-const ALARM_NAME = 'monitorSarpPulse';
+const SARP_ORIGIN = 'https://sarp.saude.rn.gov.br';
 const SARP_URL_PATTERN = 'https://sarp.saude.rn.gov.br/*';
 const CHAMADOS_LIST_PATH = '/ti/chamados';
+const ALARM_NAME = 'monitorSarpPulse';
+// O menor intervalo permitido para alarmes recorrentes no Chrome MV3 e 30 segundos.
+const ALARM_PERIOD_MINUTES = 0.5;
+const FETCH_TIMEOUT_MS = 15000;
+const TAB_EVENT_COOLDOWN_MS = 5000;
+const MAX_IDS_CONHECIDOS = 500;
+const MAX_TENTATIVAS_NTFY = 3;
 
-async function buscarAbasDaListaDeChamados() {
-  const abasSarp = await chrome.tabs.query({ url: SARP_URL_PATTERN });
+const AJAX_HEADERS = {
+  'Accept': 'application/json, text/javascript, */*; q=0.01',
+  'X-Requested-With': 'XMLHttpRequest'
+};
 
-  return abasSarp.filter((aba) => {
-    if (!aba.url) {
-      return false;
-    }
+const BADGE_CONFIG = {
+  ON: { text: 'ON', color: '#0284c7' },
+  OFF: { text: 'OFF', color: '#64748b' },
+  AUTH: { text: 'Auth', color: '#dc2626' },
+  ERRO: { text: 'ERRO', color: '#f59e0b' }
+};
 
-    try {
-      const url = new URL(aba.url);
-      return url.origin === 'https://sarp.saude.rn.gov.br' &&
-        url.pathname === CHAMADOS_LIST_PATH;
-    } catch (erro) {
-      console.warn('[Monitor SARP] URL de aba inválida:', aba.url, erro);
-      return false;
-    }
-  });
+// Controle de concorrência em memória para evitar execuções simultâneas e notificações duplicadas
+let monitoramentoEmAndamento = null;
+let monitoramentoPendente = false;
+let ultimaExecucaoSucessoEm = 0;
+let ultimoStatusMonitor = 'idle'; // 'idle' | 'ok' | 'auth' | 'offline'
+const abasRecarregadasPeloMonitor = new Set();
+
+function atualizarBadge(estado) {
+  const cfg = BADGE_CONFIG[estado] || BADGE_CONFIG.OFF;
+  chrome.action.setBadgeText({ text: cfg.text });
+  chrome.action.setBadgeBackgroundColor({ color: cfg.color });
 }
 
-async function recarregarAbasDaListaDeChamados() {
-  const abas = await buscarAbasDaListaDeChamados();
-
-  for (const aba of abas) {
-    if (!aba.id) {
-      continue;
+// Mantem um unico alarme recorrente enquanto o monitor estiver ativo.
+async function garantirAlarme(ativo) {
+  if (ativo) {
+    const existente = await chrome.alarms.get(ALARM_NAME);
+    if (!existente) {
+      await chrome.alarms.create(ALARM_NAME, { periodInMinutes: ALARM_PERIOD_MINUTES });
+      log('[Monitor SARP] Alarme restaurado/criado.');
     }
+  } else {
+    await chrome.alarms.clear(ALARM_NAME);
+  }
+}
+
+// Impede que uma requisicao de rede fique pendurada indefinidamente.
+async function fetchComTimeout(url, options = {}, timeoutMs = FETCH_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    return await fetch(url, {
+      ...options,
+      signal: controller.signal
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function isUrlListaChamados(urlString) {
+  if (!urlString) return false;
+
+  try {
+    const url = new URL(urlString);
+    const pathname = url.pathname.replace(/\/+$/, '') || '/';
+    return url.origin === SARP_ORIGIN && pathname === CHAMADOS_LIST_PATH;
+  } catch (erro) {
+    console.warn('[Monitor SARP] URL de aba inválida:', urlString, erro);
+    return false;
+  }
+}
+
+async function buscarAbasSarp() {
+  return chrome.tabs.query({ url: SARP_URL_PATTERN });
+}
+
+// Recarrega somente a listagem de chamados; telas de detalhe ficam intactas.
+async function recarregarAbasDaListaDeChamados(abasSarpPreConsultadas = null) {
+  const abasSarp = abasSarpPreConsultadas || (await buscarAbasSarp());
+  const abasLista = abasSarp.filter((aba) => aba.id && isUrlListaChamados(aba.url));
+
+  for (const aba of abasLista) {
+    abasRecarregadasPeloMonitor.add(aba.id);
+    // Segurança caso a aba seja fechada antes de completar o carregamento
+    setTimeout(() => abasRecarregadasPeloMonitor.delete(aba.id), 30000);
 
     try {
       await chrome.tabs.reload(aba.id);
     } catch (erro) {
+      abasRecarregadasPeloMonitor.delete(aba.id);
       console.warn(
         '[Monitor SARP] Não foi possível recarregar a aba da lista de chamados:',
         aba.id,
@@ -50,591 +119,567 @@ async function recarregarAbasDaListaDeChamados() {
   }
 }
 
-// RESTAURAR BADGE (TAG ON / OFF)
-async function restoreBadge() {
-  const { isActive = false } = await chrome.storage.sync.get('isActive');
-
-  chrome.action.setBadgeText({ text: isActive ? 'ON' : 'OFF' });
-  chrome.action.setBadgeBackgroundColor({ color: isActive ? '#0284c7' : '#64748b' });
-}
-restoreBadge();
-
-// EXTENSÃO INSTALADA ou ATUALIZADA
-chrome.runtime.onInstalled.addListener((details) => {
-    log('[Monitor SARP] Extensão instalada/atualizada:', details.reason);
-
-    // 1. Se for uma instalação nova, define os valores padrões do zero
-    if (details.reason === 'install') {
-        chrome.storage.sync.set({
-            isActive: false,
-            targetSelector: 'TODOS',
-            nAbertos: 0,
-            nFechados: 0,
-            nAtendimentos: 0,
-            nPendentes: 0,
-            nSuporte: 0,
-            ntfyURL: '',
-        });
-        
-        chrome.action.setBadgeText({ text: 'OFF' });
-        chrome.action.setBadgeBackgroundColor({ color: '#64748b' });
-    } 
-    // 2. Se for apenas uma atualização, preserva os dados e garante que o badge reflita o estado atual
-    else if (details.reason === 'update') {
-        // Verifica o estado atual de 'isActive' para não quebrar o Badge
-        chrome.storage.sync.get(['isActive'], (resultado) => {
-            const status = resultado.isActive ? 'ON' : 'OFF';
-            const cor = resultado.isActive ? '#2ecc71' : '#64748b'; // Ajuste as cores se necessário
-            
-            chrome.action.setBadgeText({ text: status });
-            chrome.action.setBadgeBackgroundColor({ color: cor });
-        });
+// O envio e best-effort: algumas abas podem nao ter o content script ativo.
+function enviarMensagemParaAbas(abas, payload) {
+  for (const tab of abas) {
+    if (!tab?.id || tab.id < 0) continue;
+    try {
+      const promessa = chrome.tabs.sendMessage(tab.id, payload);
+      if (promessa && typeof promessa.catch === 'function') {
+        promessa.catch(() => {});
+      }
+    } catch {
+      // Ignora abas sem receptor disponível
     }
+  }
+}
 
-    // Limpa referência anterior do sessionStorage (Independente de ser install ou update)
-    chrome.storage.session.remove('sarpMonitor');
+// Restaura o estado persistido porque o service worker pode ser reiniciado pelo navegador.
+async function inicializarEstadoBackground() {
+  try {
+    const { isActive = false } = await chrome.storage.sync.get('isActive');
+    const ativo = isActive === true;
+    atualizarBadge(ativo ? 'ON' : 'OFF');
+    await garantirAlarme(ativo);
+  } catch (erro) {
+    console.warn('[Monitor SARP] Erro ao restaurar estado inicial:', erro);
+  }
+}
+
+inicializarEstadoBackground();
+
+chrome.runtime.onStartup.addListener(async () => {
+  await inicializarEstadoBackground();
+  const { isActive = false } = await chrome.storage.sync.get('isActive');
+  if (isActive === true) {
+    agendarMonitoramento({ origem: 'startup', forcar: true });
+  }
 });
 
+// EXTENSÃO INSTALADA ou ATUALIZADA
+chrome.runtime.onInstalled.addListener(async (details) => {
+  log('[Monitor SARP] Extensão instalada/atualizada:', details.reason);
+
+  if (details.reason === 'install') {
+    // Os valores iniciais sao definidos apenas na primeira instalacao; atualizacoes preservam preferencias.
+    await chrome.storage.sync.set({
+      isActive: false,
+      targetSelector: 'TODOS',
+      nAbertos: 0,
+      nFechados: 0,
+      nAtendimentos: 0,
+      nPendentes: 0,
+      nSuporte: 0,
+      ntfyURL: '',
+      extensionTheme: 'dark'
+    });
+
+    atualizarBadge('OFF');
+    await garantirAlarme(false);
+  } else if (details.reason === 'update') {
+    const { isActive = false } = await chrome.storage.sync.get(['isActive']);
+    const ativo = isActive === true;
+    atualizarBadge(ativo ? 'ON' : 'OFF');
+    await garantirAlarme(ativo);
+
+    if (ativo) {
+      agendarMonitoramento({ origem: 'update', forcar: true });
+    }
+  }
+
+  // Limpa referência anterior do sessionStorage (Independente de ser install ou update)
+  await chrome.storage.session.remove(['sarpMonitor', 'monitorWasOffline']);
+});
+
+// Mutex em memoria: executa um ciclo por vez e guarda no maximo um ciclo forcado para a fila.
+function agendarMonitoramento({ origem = 'manual', forcar = false } = {}) {
+  if (monitoramentoEmAndamento) {
+    if (origem === 'alarm' || origem === 'toggle' || forcar) {
+      monitoramentoPendente = true;
+    }
+    return monitoramentoEmAndamento;
+  }
+
+  if (!forcar && (origem === 'tab_activated' || origem === 'tab_updated')) {
+    const dentroDoCooldown =
+      ultimoStatusMonitor === 'ok' &&
+      Date.now() - ultimaExecucaoSucessoEm < TAB_EVENT_COOLDOWN_MS;
+
+    if (dentroDoCooldown) {
+      log(`[Monitor SARP] Ignorando gatilho (${origem}) dentro do cooldown.`);
+      return Promise.resolve();
+    }
+  }
+
+  monitoramentoEmAndamento = (async () => {
+    try {
+      await executarMonitoramento();
+    } finally {
+      monitoramentoEmAndamento = null;
+      if (monitoramentoPendente) {
+        monitoramentoPendente = false;
+        agendarMonitoramento({ origem: 'queued', forcar: true });
+      }
+    }
+  })();
+
+  return monitoramentoEmAndamento;
+}
 
 // FUNÇÃO PRINCIPAL DO MONITOR
 async function executarMonitoramento() {
-  log( '[Monitor SARP] Executando monitoramento...' );
+  log('[Monitor SARP] Executando monitoramento...');
 
-  // Verifica se o monitor está ativo
-  const config = await chrome.storage.sync.get([ 'isActive' ]);
+  const { isActive = false, targetSelector = 'TODOS' } = await chrome.storage.sync.get([
+    'isActive',
+    'targetSelector'
+  ]);
 
-  if ( config.isActive !== true ) {
-    log( '[Monitor SARP] Monitor está OFF.' );
+  if (isActive !== true) {
+    log('[Monitor SARP] Monitor está OFF.');
+    await garantirAlarme(false);
     return;
   }
 
-  // Procura qualquer aba do SARP aberta
-  const abas = await chrome.tabs.query({
-    url: 'https://sarp.saude.rn.gov.br/*'
-  });
-  const abaSarp = abas[0];
+  const abasSarp = await buscarAbasSarp();
+  const abaSarp = abasSarp.find((aba) => Boolean(aba.id));
 
-  // Verifica se não existe aba do SARP
-  if (!abaSarp?.id) {
-    log( '[Monitor SARP] Nenhuma aba do SARP encontrada.' );
+  if (!abaSarp) {
+    // Sem uma aba do SARP aberta, nao ha ciclo de consulta neste pulso.
+    log('[Monitor SARP] Nenhuma aba do SARP encontrada.');
     return;
   }
 
-  log( '[Monitor SARP] Aba SARP encontrada:', abaSarp.id, abaSarp.url );
+  log('[Monitor SARP] Aba SARP encontrada:', abaSarp.id, abaSarp.url);
 
-  // Se existir verifica autenticação pelo getChamados()
   try {
-
-    const resultado = await consultarChamados();
+    const resultado = await consultarChamados(targetSelector);
 
     // Verifica se o usuário está logado no SARP
-    if ( !resultado.logado ) {
-      log( '[Monitor SARP] Usuário não está logado no SARP.', resultado.motivo || '' );
-
-      chrome.action.setBadgeText({ text: 'Auth' });
-      chrome.action.setBadgeBackgroundColor({ color: '#dc2626' });
+    if (!resultado.logado) {
+      log('[Monitor SARP] Usuário não está logado no SARP.', resultado.motivo || '');
+      ultimoStatusMonitor = 'auth';
+      atualizarBadge('AUTH');
       return;
     }
 
-    // Se estiver logado atualiza a badge
-    chrome.action.setBadgeText({ text: 'ON' });
-    chrome.action.setBadgeBackgroundColor({ color: '#0284c7' });
+    // Confirma se o monitor não foi desativado durante a requisição de rede
+    const estadoAtual = await chrome.storage.sync.get(['isActive']);
+    if (estadoAtual.isActive !== true) {
+      log('[Monitor SARP] Monitor foi desativado durante a consulta.');
+      return;
+    }
+
+    atualizarBadge('ON');
+    ultimoStatusMonitor = 'ok';
+    ultimaExecucaoSucessoEm = Date.now();
 
     // Processa os chamados recebidos no JSON
-    const notificacoesEnviadas = await processarChamados( resultado.json );
+    const { novosDetectados } = await processarChamados(resultado.json);
 
-    await salvarContadores();
+    await salvarContadores(targetSelector, resultado.json);
 
-    // ===== VOLTOU A FUNCIONAR =====
+    // Verifica se estava offline
     const { monitorWasOffline = false } = await chrome.storage.session.get('monitorWasOffline');
 
-    if (notificacoesEnviadas && !monitorWasOffline) {
+    if (monitorWasOffline) {
+      await chrome.storage.session.set({ monitorWasOffline: false });
+      const abasAtuais = await buscarAbasSarp();
+      enviarMensagemParaAbas(abasAtuais, { action: 'MONITOR_ONLINE' });
+      await recarregarAbasDaListaDeChamados(abasAtuais);
+    } else if (novosDetectados) {
       try {
         await recarregarAbasDaListaDeChamados();
-        log('[Monitor SARP] Abas da lista de chamados recarregadas após envio das notificações.');
+        log('[Monitor SARP] Abas da lista de chamados recarregadas após novos chamados.');
       } catch (erro) {
-        console.warn('[Monitor SARP] Não foi possível recarregar as abas da lista de chamados após as notificações:', erro);
+        console.warn(
+          '[Monitor SARP] Não foi possível recarregar as abas da lista de chamados:',
+          erro
+        );
       }
     }
-
-    if (monitorWasOffline) {
-      // Limpa o flag
-      await chrome.storage.session.set({ monitorWasOffline: false });
-
-      // Avisa todas as páginas do SARP, mas recarrega somente a lista de chamados.
-      const tabsOnline = await chrome.tabs.query({ url: 'https://sarp.saude.rn.gov.br/*' });
-      for (const tab of tabsOnline) {
-        if (tab.id) {
-          chrome.tabs.sendMessage(tab.id, { action: 'MONITOR_ONLINE' }).catch(() => {});
-        }
-      }
-      await recarregarAbasDaListaDeChamados();
-    }
-
   } catch (erro) {
+    console.warn('[Monitor SARP] Erro durante monitoramento:', erro);
+    ultimoStatusMonitor = 'offline';
+    atualizarBadge('ERRO');
 
-    console.warn( '[Monitor SARP] Erro durante monitoramento:', erro );
-
-    chrome.action.setBadgeText({ text: 'ERRO' });
-    chrome.action.setBadgeBackgroundColor({ color: '#f59e0b' });
-
-    // Marca que está offline
     await chrome.storage.session.set({ monitorWasOffline: true });
 
-    // Avisa o content para mostrar o overlay (SEM pedir reload)
-    const tabsOffline = await chrome.tabs.query({ url: 'https://sarp.saude.rn.gov.br/*' });
-    for (const tab of tabsOffline) {
-      if (tab.id) {
-        chrome.tabs.sendMessage(tab.id, {
-          action: 'MONITOR_OFFLINE'
-        }).catch(() => {});
-      }
-    }
+    const tabsOffline = await buscarAbasSarp();
+    enviarMensagemParaAbas(tabsOffline, { action: 'MONITOR_OFFLINE' });
   }
 }
 
-// CONSULTA AO GETCHAMADOS DO SARP
-async function consultarChamados() {
-  const urlTodos = ENDPOINT +
-    '?draw=1' +
-    '&start=0' +
-    '&length=20' +
-    
-    // Coluna 0: Número
-    '&columns[0][data]=' +
-    '&columns[0][name]=numero' +
-    '&columns[0][searchable]=true' +
-    '&columns[0][orderable]=false' +
-    '&columns[0][search][value]=' +
-    '&columns[0][search][regex]=false' +
-    
-    // Coluna 1: Status (ABERTO)
-    '&columns[1][data]=' +
-    '&columns[1][name]=status' +
-    '&columns[1][searchable]=true' +
-    '&columns[1][orderable]=false' +
-    '&columns[1][search][value]=ABERTO' +
-    '&columns[1][search][regex]=false' +
-    
-    // Busca geral e timestamp
-    '&search[value]=' +
-    '&search[regex]=false' +
-    '&_=' +
-  Date.now();
-  
-  const urlSuporte = ENDPOINT +
-    '?draw=1' +
-    '&start=0' +
-    '&length=20' +
-    
-    // Coluna 0: Número
-    '&columns[0][data]=' +
-    '&columns[0][name]=numero' +
-    '&columns[0][searchable]=true' +
-    '&columns[0][orderable]=false' +
-    '&columns[0][search][value]=' +
-    '&columns[0][search][regex]=false' +
-    
-    // Coluna 1: Status (ABERTO)
-    '&columns[1][data]=' +
-    '&columns[1][name]=status' +
-    '&columns[1][searchable]=true' +
-    '&columns[1][orderable]=false' +
-    '&columns[1][search][value]=ABERTO' +
-    '&columns[1][search][regex]=false' +
-    
-    // Coluna 4: Tipo (SUPORTE)
-    '&columns[4][data]=' +
-    '&columns[4][name]=tipo' +
-    '&columns[4][searchable]=true' +
-    '&columns[4][orderable]=false' +
-    '&columns[4][search][value]=SUPORTE' +
-    '&columns[4][search][regex]=false' +
-    
-    // Busca geral e timestamp
-    '&search[value]=' +
-    '&search[regex]=false' +
-    '&_=' +
-    Date.now();
-  
-  const { targetSelector = 'TODOS' } = await chrome.storage.sync.get('targetSelector');
-  let url;
+function construirUrlConsultaChamados({
+  length = 20,
+  status = 'ABERTO',
+  tipo = null,
+  completo = false
+} = {}) {
+  // Os parametros columns[...] reproduzem o formato esperado pelo DataTables do SARP.
+  const params = new URLSearchParams();
 
-  switch (targetSelector) {
-    case 'TODOS':
-      url = urlTodos;
-      log( '[Monitor SARP] Consultando: TODOS: ', url );
-      break;
-          
-    case 'SUPORTE':
-      url = urlSuporte;
-      log( '[Monitor SARP] Consultando: SUPORTE: ', url );
-      break;
-          
-    default:
-      url = urlTodos;
-      log( '[Monitor SARP] Consultando: TODOS: ', url );
-      break;
+  if (completo) {
+    params.set('draw', '1');
   }
 
-  const response = await fetch( url,
-    {
-      method: 'GET',
-      credentials: 'include',
-      cache: 'no-store',
-      headers: {
-        'Accept': 'application/json, text/javascript, */*; q=0.01',
-        'X-Requested-With': 'XMLHttpRequest'
-      }
+  params.set('start', '0');
+  params.set('length', String(length));
+
+  if (completo) {
+    params.set('columns[0][data]', '');
+    params.set('columns[0][name]', 'numero');
+    params.set('columns[0][searchable]', 'true');
+    params.set('columns[0][orderable]', 'false');
+    params.set('columns[0][search][value]', '');
+    params.set('columns[0][search][regex]', 'false');
+
+    params.set('columns[1][data]', '');
+    params.set('columns[1][name]', 'status');
+    params.set('columns[1][searchable]', 'true');
+    params.set('columns[1][orderable]', 'false');
+    params.set('columns[1][search][value]', status);
+    params.set('columns[1][search][regex]', 'false');
+
+    if (tipo) {
+      params.set('columns[4][data]', '');
+      params.set('columns[4][name]', 'tipo');
+      params.set('columns[4][searchable]', 'true');
+      params.set('columns[4][orderable]', 'false');
+      params.set('columns[4][search][value]', tipo);
+      params.set('columns[4][search][regex]', 'false');
     }
-  );
 
-  // HTTP 401
-  if ( response.status === 401 ) {
-    log( '[Monitor SARP] HTTP 401: sessão do SARP não autenticada.' );
-    return {
-      logado: false,
-      json: null,
-      motivo: '401'
-    };
+    params.set('search[value]', '');
+    params.set('search[regex]', 'false');
+  } else {
+    params.set('columns[1][search][value]', status);
+    if (tipo) {
+      params.set('columns[4][search][value]', tipo);
+    }
   }
 
-  // HTTP 403
-  if ( response.status === 403 ) {
-    log( '[Monitor SARP] HTTP 403: acesso negado pelo SARP.' );
-    return {
-      logado: false,
-      json: null,
-      motivo: '403'
-    };
+  params.set('_', String(Date.now()));
+  return `${ENDPOINT}?${params.toString()}`;
+}
+
+// CONSULTA AO GETCHAMADOS DO SARP
+async function consultarChamados(targetSelectorParam = null) {
+  let targetSelector = targetSelectorParam;
+  if (!targetSelector) {
+    const syncData = await chrome.storage.sync.get('targetSelector');
+    targetSelector = syncData.targetSelector || 'TODOS';
   }
 
-  // Outros erros HTTP
-  if ( !response.ok ) {
-    // Joga o erro para o bloco de catch do monitoramento.
-    throw new Error( `HTTP ${response.status}` );
+  const tipoFiltro = targetSelector === 'SUPORTE' ? 'SUPORTE' : null;
+  const url = construirUrlConsultaChamados({
+    length: 20,
+    status: 'ABERTO',
+    tipo: tipoFiltro,
+    completo: true
+  });
+
+  log(`[Monitor SARP] Consultando (${targetSelector}):`, url);
+
+  const response = await fetchComTimeout(url, {
+    method: 'GET',
+    credentials: 'include',
+    cache: 'no-store',
+    headers: AJAX_HEADERS
+  });
+
+  if (response.status === 401) {
+    log('[Monitor SARP] HTTP 401: sessão do SARP não autenticada.');
+    return { logado: false, json: null, motivo: '401' };
   }
 
-  // Lê a resposta
-  const contentType = response.headers.get( 'content-type' ) || '';
+  if (response.status === 403) {
+    log('[Monitor SARP] HTTP 403: acesso negado pelo SARP.');
+    return { logado: false, json: null, motivo: '403' };
+  }
+
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+
+  const contentType = response.headers.get('content-type') || '';
   const texto = await response.text();
+  const textoTrim = texto.trim();
 
-  // Teste se retornou HTML. Pode acontecer quando o SARP manda para a tela de login.
+  // Testa se retornou HTML (tela de login do SARP)
   if (
-    contentType.includes( 'text/html' )  ||
-    texto .trim() .startsWith( '<!DOCTYPE' ) ||
-    texto .trim() .startsWith( '<html' )
+    contentType.includes('text/html') ||
+    textoTrim.startsWith('<!DOCTYPE') ||
+    textoTrim.startsWith('<html')
   ) {
-    log( '[Monitor SARP] Servidor retornou HTML. Provavelmente não autenticado.' );
-    return {
-      logado: false,
-      json: null,
-      motivo: 'html'
-    };
+    log('[Monitor SARP] Servidor retornou HTML. Provavelmente não autenticado.');
+    return { logado: false, json: null, motivo: 'html' };
   }
 
-  // Tenta converter resposta para JSON
   let json;
   try {
-
-    json = JSON.parse( texto );
-
-  } catch (erro) {
-
-    console.error( '[Monitor SARP] Resposta não é JSON:', texto.substring( 0, 300 ) );
-    return {
-      logado: false,
-      json: null,
-      motivo: 'json_invalido'
-    };
+    json = JSON.parse(texto);
+  } catch {
+    console.error('[Monitor SARP] Resposta não é JSON:', texto.substring(0, 300));
+    return { logado: false, json: null, motivo: 'json_invalido' };
   }
 
-  // Confirma se é a estrutura esperada do JSON
-  if ( !json || !Array.isArray( json.data ) ) {
-    log( '[Monitor SARP] JSON recebido não possui data[].' );
-    return {
-      logado: false,
-      json: null,
-      motivo: 'estrutura_invalida'
-    };
+  if (!json || !Array.isArray(json.data)) {
+    log('[Monitor SARP] JSON recebido não possui data[].');
+    return { logado: false, json: null, motivo: 'estrutura_invalida' };
   }
 
-  // Login confirmado e JSON válido
-  log( '[Monitor SARP] Sessão autenticada. JSON recebido corretamente.' );
-  return {
-    logado: true,
-    json,
-    motivo: null
-  };
+  log('[Monitor SARP] Sessão autenticada. JSON recebido corretamente.');
+  return { logado: true, json, motivo: null };
+}
+
+function deduplicarChamadosPorId(chamados) {
+  const mapa = new Map();
+  for (const chamado of chamados) {
+    if (chamado.id === null || chamado.id === undefined) {
+      continue;
+    }
+    if (!mapa.has(chamado.id)) {
+      mapa.set(chamado.id, chamado);
+    }
+  }
+  return Array.from(mapa.values());
+}
+
+// Conserva apenas os IDs mais recentes para limitar o tamanho do estado de sessao.
+function limitarListaIds(idsIterable, limite = MAX_IDS_CONHECIDOS) {
+  const arr = Array.from(idsIterable);
+  return arr.length > limite ? arr.slice(-limite) : arr;
 }
 
 // PROCESSAMENTO DOS CHAMADOS
 async function processarChamados(json) {
-  const registros = Array.isArray( json.data ) ? json.data : [];
+  const registros = Array.isArray(json.data) ? json.data : [];
 
-  // Extrai somente os chamados ABERTOS. Filtro de garantia.
-  const chamadosAbertos = registros.filter( chamado => {
-    return String(
-      chamado?.status?.name || ''
-    )
-      .trim()
-      .toUpperCase() === 'ABERTO';
-  });
-
-  log( `[Monitor SARP] ${chamadosAbertos.length} chamados abertos encontrados.` );
-
-  // Converte para o formato organizado.
-  const chamados = chamadosAbertos.map( extrairDadosChamado );
-
-  // IDs da consulta atual.
-  const idsAtuais = chamados.map( chamado => chamado.id );
-
-  // Recupera referência anterior.
-  const storage = await chrome.storage.session.get(['sarpMonitor']);
-
-  const monitorAnterior = storage.sarpMonitor;
-
-  // Primeira consulta sem referencia anterior.
-  if ( !monitorAnterior ) {
-    log( '[Monitor SARP] Primeira consulta.' );
-    log( '[Monitor SARP] Criando referência inicial.' );
-    await salvarMonitor(
-      json,
-      chamados,
-      idsAtuais,
-      []
-    );
-    return false;
-  }
-
-  let notificacoesEnviadas = false;
-
-  // Comparação com a referencia anterior
-  const idsAnteriores = Array.isArray( monitorAnterior.idsAbertos ) ? monitorAnterior.idsAbertos : [];
-
-  const novosChamados = chamados.filter( chamado => {
-    return !idsAnteriores.includes( chamado.id ); });
-
-  // Mostra resultado da comparação.
-  if ( novosChamados.length > 0 ) {
-    log( `[Monitor SARP] ${novosChamados.length} NOVO(S) CHAMADO(S)!` );
-
-    notificacoesEnviadas = await notificarNovosChamados(novosChamados);
-
-    novosChamados.forEach( chamado => { log( '[NOVO CHAMADO]', chamado );});
-
-  } else {
-
-    log( '[Monitor SARP] Nenhum chamado novo.' );
-  }
-
-  // Salva consulta atual.
-  await salvarMonitor(
-    json,
-    chamados,
-    idsAtuais,
-    novosChamados
+  const chamadosAbertos = registros.filter(
+    (chamado) => String(chamado?.status?.name || '').trim().toUpperCase() === 'ABERTO'
   );
 
-  return notificacoesEnviadas;
-}
+  const chamados = deduplicarChamadosPorId(chamadosAbertos.map(extrairDadosChamado));
+  const idsAtuais = chamados.map((chamado) => chamado.id);
 
-// Formata a data de forma legível
-function formatarData(dataISO) {
-  if (!dataISO) return '-';
-  try {
-    const data = new Date(dataISO);
-    return data.toLocaleString('pt-BR', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
+  log(`[Monitor SARP] ${chamados.length} chamados abertos encontrados.`);
+
+  const { sarpMonitor: monitorAnterior } = await chrome.storage.session.get(['sarpMonitor']);
+
+  // A primeira consulta cria uma linha de base; chamados ja existentes nao geram alerta retroativo.
+  if (!monitorAnterior) {
+    log('[Monitor SARP] Primeira consulta. Criando referência inicial.');
+    await salvarMonitor({
+      idsAbertos: idsAtuais,
+      idsConhecidos: limitarListaIds(idsAtuais),
+      idsAlertados: limitarListaIds(idsAtuais),
+      falhasNtfy: {}
     });
-  } catch {
-    return dataISO;
+    return { notificacoesEnviadas: false, novosDetectados: false };
   }
+
+  const idsConhecidosBase = Array.isArray(monitorAnterior.idsConhecidos)
+    ? monitorAnterior.idsConhecidos
+    : Array.isArray(monitorAnterior.idsAbertos)
+      ? monitorAnterior.idsAbertos
+      : [];
+
+  const idsConhecidosSet = new Set(idsConhecidosBase);
+  const idsAlertadosSet = new Set(
+    Array.isArray(monitorAnterior.idsAlertados) ? monitorAnterior.idsAlertados : idsConhecidosBase
+  );
+  const falhasNtfy = { ...(monitorAnterior.falhasNtfy || {}) };
+
+  const novosChamados = chamados.filter((chamado) => !idsConhecidosSet.has(chamado.id));
+
+  let notificacoesEnviadas = false;
+  const novosDetectados = novosChamados.length > 0;
+
+  if (novosDetectados) {
+    log(`[Monitor SARP] ${novosChamados.length} NOVO(S) CHAMADO(S)!`);
+
+    const resultadoEnvio = await notificarNovosChamados(novosChamados, true, idsAlertadosSet);
+    notificacoesEnviadas = resultadoEnvio.enviadas;
+
+    for (const idConfirmado of resultadoEnvio.idsConfirmados) {
+      idsConhecidosSet.add(idConfirmado);
+      delete falhasNtfy[idConfirmado];
+    }
+
+    for (const idFalha of resultadoEnvio.idsComFalhaNtfy) {
+      const tentativas = (Number(falhasNtfy[idFalha]) || 0) + 1;
+      if (tentativas >= MAX_TENTATIVAS_NTFY) {
+        // Apos o limite, marca o ID como conhecido para nao repetir uma falha permanentemente.
+        idsConhecidosSet.add(idFalha);
+        delete falhasNtfy[idFalha];
+      } else {
+        falhasNtfy[idFalha] = tentativas;
+      }
+    }
+
+    for (const idAlertado of resultadoEnvio.idsAlertadosNestaExecucao) {
+      idsAlertadosSet.add(idAlertado);
+    }
+  } else {
+    log('[Monitor SARP] Nenhum chamado novo.');
+  }
+
+  // Remove contadores de falha de chamados que já saíram da fila de abertos
+  const idsAtuaisSet = new Set(idsAtuais);
+  for (const idPendente of Object.keys(falhasNtfy)) {
+    if (!idsAtuaisSet.has(Number(idPendente)) && !idsAtuaisSet.has(idPendente)) {
+      delete falhasNtfy[idPendente];
+    }
+  }
+
+  await salvarMonitor({
+    idsAbertos: idsAtuais,
+    idsConhecidos: limitarListaIds(idsConhecidosSet),
+    idsAlertados: limitarListaIds(idsAlertadosSet),
+    falhasNtfy
+  });
+
+  return { notificacoesEnviadas, novosDetectados };
 }
 
 // EXTRAÇÃO DOS DADOS IMPORTANTES
 function extrairDadosChamado(c) {
-  const dados = {
-    // Identificação
+  return {
     id: c?.id ?? null,
     numero: c?.numero ?? null,
-
-    // Status
     statusId: c?.status_id ?? null,
     status: c?.status?.name ?? null,
-
-    // Datas
     criadoEm: c?.created_at ?? null,
     atualizadoEm: c?.updated_at ?? null,
     fechadoEm: c?.data_fechamento ?? null,
-
-    // Tipo
     tipoId: c?.tipo_id ?? null,
     tipo: c?.tipo?.name ?? null,
-
-    // Serviço
     servicoId: c?.servico_id ?? null,
     servico: c?.servico?.name ?? null,
     tipoSolicitacao: c?.servico?.tipo_solicitacao ?? null,
     tag_identificador: c?.servico?.categoria?.instancia?.name ?? null,
-
-    // Categoria / Instância
     categoriaId: c?.servico?.categoria_id ?? null,
     categoria: c?.servico?.categoria?.name ?? null,
     instanciaId: c?.servico?.categoria?.instancia_id ?? null,
     instancia: c?.servico?.categoria?.instancia?.name ?? null,
-
-    // Sistema
     nomeSistema: c?.nome_sistema ?? null,
-
-    // Local
     localId: c?.local_id ?? null,
     setorId: c?.local?.setor_id ?? null,
     setorSigla: c?.local?.setor?.sigla ?? null,
     setor: c?.local?.setor?.name ?? null,
-
-    // Coordenação
-    coordenacaoId: c?.local?.setor?.coordenacao?.id ?? null,
-    coordenacao: c?.local?.setor?.coordenacao?.name ?? null,
-    coordenacaoSigla: c?.local?.setor?.coordenacao?.sigla ?? null,
-
-    // Unidade
-    unidadeId: c?.local?.setor?.coordenacao?.unidade?.id ?? null,
-    unidade: c?.local?.setor?.coordenacao?.unidade?.name ?? null,
-    unidadeSigla: c?.local?.setor?.coordenacao?.unidade?.sigla ?? null,
-    cidade: c?.local?.setor?.coordenacao?.unidade?.cidade ?? null,
-
-    // Prioridade + SLA
     prioridadeId: c?.sla?.prioridade_id ?? null,
-    prioridade: c?.sla?.prioridade?.name ?? null,
-    slaId: c?.sla?.id ?? null,
-    slaNivel: c?.sla?.nivel_id ?? null,
-    slaTempoResposta: c?.sla?.tempo_resposta ?? null,
-    slaPrazoSolucao: c?.sla?.prazo_solucao ?? null,
-    slaDataLimiteResposta: c?.sla?.data_limite_resposta ?? null,
-    slaDataLimiteSolucao: c?.sla?.data_limite_solucao ?? null,
-
-    // Descrição bruta (do JSON)
-    descricao: c?.descricao ?? null,
-
-    // Novos campos (preenchidos depois)
-    solicitanteNome: null,
-    solicitanteTelefone: null,
-    descricaoFinal: null   // será "Olhar no SARP" ou a descrição real
+    prioridade: c?.sla?.prioridade?.name ?? null
   };
-
-  return dados;
 }
 
-// ENVIA AS NOVAS NOTIFICAÇÕES PARA O ntfy
-async function notificarNovosChamados(chamados, exibirAlerta = true) {
-  if (!chamados || chamados.length === 0) return false;
-
-  const loteParaSalvar = [];
-  let todasNotificacoesEnviadas = true;
-
-  for (const chamado of chamados) {
-    log('[Monitor SARP] Processando notificação:', chamado.numero);
-
-    const isSuporte = String(chamado.tag_identificador || '').toUpperCase().includes('SUPORTE');
-
-    // Busca nome + telefone + descrição
-    const { nome, telefone, descricaoReal } = await buscarDadosSolicitante(chamado.id, isSuporte);
-
-    const descricaoFinal = (isSuporte && descricaoReal) 
-      ? descricaoReal 
-      : 'Olhar no SARP';
-
-    // Monta a mensagem do ntfy
-    const mensagem = `
-🚨 NOVO CHAMADO NO SARP
-📋 Chamado: ${chamado.numero}
-
-👤 Solicitante: ${nome || 'Não informado'}
-📞 Telefone: ${telefone || 'Não informado'}
-🏢 Setor: ${chamado.setor || '-'}
-🖥️ TIPO: ${chamado.tag_identificador || '-'}
-
-🛠️ Serviço: ${chamado.servico || '-'}
-⚠️ Prioridade: ${chamado.prioridade || '-'}
-📌 Status: ${chamado.status || '-'}
-📅 Data: ${formatarData(chamado.criadoEm)}
-
-📝 Descrição:
-${descricaoFinal}
-    `.trim();
-
-    log('[Monitor SARP] Mensagem ntfy:', mensagem);
-
-    // Envia para o ntfy
-    const { ntfyURL: ntfyUrl } = await chrome.storage.sync.get(['ntfyURL']);
-    if (ntfyUrl) {
-      const enviada = await enviarParaNtfy(mensagem, ntfyUrl);
-      if (!enviada) {
-        todasNotificacoesEnviadas = false;
-      }
-    } else {
-      console.warn('[Monitor SARP] URL do ntfy não configurada');
-      todasNotificacoesEnviadas = false;
-    }
-
-    // Guarda os dados limpos para o HUD
-    loteParaSalvar.push({
-      id: chamado.id,
-      numero: chamado.numero,
-      nome: nome || 'Não informado',
-      setor: chamado.setor || '-',
-      telefone: telefone || null,
-      servico: chamado.servico || null,
-      prioridade: chamado.prioridade || null,
-      tipo: chamado.tag_identificador || '-'
-    });
+// ENVIA AS NOVAS NOTIFICAÇÕES PARA O ntfy E ATUALIZA HUD/ALERTAS
+async function notificarNovosChamados(
+  chamados,
+  exibirAlerta = true,
+  idsJaAlertadosSet = new Set()
+) {
+  if (!chamados || chamados.length === 0) {
+    return {
+      enviadas: false,
+      idsConfirmados: [],
+      idsComFalhaNtfy: [],
+      idsAlertadosNestaExecucao: []
+    };
   }
 
-  // Sempre sobrescreve o lote anterior
+  const { ntfyURL = '' } = await chrome.storage.sync.get(['ntfyURL']);
+  const ntfyUrlLimpa = String(ntfyURL || '').trim();
+  const ntfyConfigurada = isUrlHttpValida(ntfyUrlLimpa);
+
+  if (!ntfyConfigurada) {
+    console.warn('[Monitor SARP] URL do ntfy não configurada ou inválida.');
+  }
+
+  // Busca dados dos solicitantes em paralelo para reduzir latencia do lote.
+  const detalhesSolicitantes = await Promise.all(
+    chamados.map((chamado) => {
+      const isSuporte = String(chamado.tag_identificador || '')
+        .toUpperCase()
+        .includes('SUPORTE');
+      return buscarDadosSolicitante(chamado.id, isSuporte);
+    })
+  );
+
+  const loteParaSalvar = [];
+  const idsConfirmados = [];
+  const idsComFalhaNtfy = [];
+  const idsAlertadosNestaExecucao = [];
+  let todasEnviadas = ntfyConfigurada;
+
+  for (let i = 0; i < chamados.length; i++) {
+    const chamado = chamados[i];
+    const detalhe = detalhesSolicitantes[i];
+
+    log('[Monitor SARP] Processando notificação:', chamado.numero);
+
+    const mensagem = formatarMensagemNtfy(chamado, detalhe);
+
+    if (ntfyConfigurada) {
+      const enviada = await enviarParaNtfy(mensagem, ntfyUrlLimpa);
+      if (enviada) {
+        idsConfirmados.push(chamado.id);
+      } else {
+        todasEnviadas = false;
+        idsComFalhaNtfy.push(chamado.id);
+      }
+    } else {
+      // Sem ntfy configurado, registra o ID para nao repetir alertas visuais a cada pulso.
+      idsConfirmados.push(chamado.id);
+    }
+
+    if (!idsJaAlertadosSet.has(chamado.id)) {
+      idsAlertadosNestaExecucao.push(chamado.id);
+    }
+
+    loteParaSalvar.push(montarItemResumoHud(chamado, detalhe));
+  }
+
+  const atualizadoEm = formatarData(new Date());
+
   await chrome.storage.session.set({
     ultimosChamados: loteParaSalvar,
-    atualizadoEm: formatarData(new Date())
+    atualizadoEm
   });
 
   log('[Monitor SARP] Lote salvo no session:', loteParaSalvar);
 
-  // Avisa as páginas abertas para exibir o alerta flutuante.
-  if (exibirAlerta) {
-    const todasAbas = await chrome.tabs.query({});
-    for (const tab of todasAbas) {
-      if (tab.id) {
-        chrome.tabs.sendMessage(tab.id, {
-          action: 'NOVOS_CHAMADOS_DETECTADOS',
-          quantidade: loteParaSalvar.length
-        }).catch(() => {});
-      }
-    }
+  // Os alertas abrangem as abas HTTP(S); o conteudo da mensagem contem apenas a quantidade.
+  if (exibirAlerta && idsAlertadosNestaExecucao.length > 0) {
+    const batchId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const abasHttp = await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] });
+    enviarMensagemParaAbas(abasHttp, {
+      action: 'NOVOS_CHAMADOS_DETECTADOS',
+      quantidade: idsAlertadosNestaExecucao.length,
+      batchId
+    });
   }
 
-  // Atualiza o HUD apenas nas páginas do SARP.
-  const abasSarp = await chrome.tabs.query({ url: 'https://sarp.saude.rn.gov.br/*' });
-  for (const tab of abasSarp) {
-    if (tab.id) {
-      chrome.tabs.sendMessage(tab.id, {
-        action: 'ATUALIZAR_HUD_CHAMADOS',
-        chamados: loteParaSalvar
-      }).catch(() => {});
-    }
-  }
+  // Os dados do HUD sao enviados somente para abas do dominio do SARP.
+  const abasSarp = await buscarAbasSarp();
+  enviarMensagemParaAbas(abasSarp, {
+    action: 'ATUALIZAR_HUD_CHAMADOS',
+    chamados: loteParaSalvar,
+    atualizadoEm
+  });
 
-  return todasNotificacoesEnviadas;
+  return {
+    enviadas: todasEnviadas,
+    idsConfirmados,
+    idsComFalhaNtfy,
+    idsAlertadosNestaExecucao
+  };
 }
 
 // ENVIA A MENSAGEM PARA O ntfy
 async function enviarParaNtfy(mensagem, ntfyUrl) {
   try {
-
-    const response = await fetch(ntfyUrl, {
+    const response = await fetchComTimeout(ntfyUrl, {
       method: 'POST',
       headers: {
         'Title': 'Monitor SARP',
@@ -644,30 +689,35 @@ async function enviarParaNtfy(mensagem, ntfyUrl) {
     });
 
     if (!response.ok) {
-      const data = await response.text();
-      console.error( '[Monitor SARP] Erro ntfy:', response.status, data );
+      const data = await response.text().catch(() => '');
+      console.error('[Monitor SARP] Erro ntfy:', response.status, data);
       return false;
     }
 
-    log( '[Monitor SARP] Mensagem enviada com sucesso para o ntfy' );
+    log('[Monitor SARP] Mensagem enviada com sucesso para o ntfy');
     return true;
-
   } catch (error) {
-
-    console.warn( '[Monitor SARP] Falha ao enviar para o ntfy:',
-      error
-    );
+    console.warn('[Monitor SARP] Falha ao enviar para o ntfy:', error);
     return false;
-
   }
 }
 
-// Busca nome, telefone e descrição real na página show/{id}
+function decodificarEntidadesHtml(texto) {
+  return texto
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0*39;/gi, "'");
+}
+
+// Extrai os campos usados na notificacao do HTML de show/{id}; falhas nao cancelam o lote.
 async function buscarDadosSolicitante(chamadoId, isSuporte = false) {
   try {
-    const url = `https://sarp.saude.rn.gov.br/ti/chamados/show/${chamadoId}`;
+    const url = `${SARP_ORIGIN}/ti/chamados/show/${chamadoId}`;
 
-    const response = await fetch(url, {
+    const response = await fetchComTimeout(url, {
       method: 'GET',
       credentials: 'include',
       cache: 'no-store',
@@ -679,449 +729,443 @@ async function buscarDadosSolicitante(chamadoId, isSuporte = false) {
 
     if (!response.ok) {
       log(`[Monitor SARP] Erro ao buscar show/${chamadoId}: HTTP ${response.status}`);
-      return {
-        nome: null,
-        telefone: null,
-        descricaoReal: null
-      };
+      return { nome: null, telefone: null, descricaoReal: null };
     }
 
     const html = await response.text();
 
-    // ===== NOME =====
     let nome = null;
-
-    const nomeMatch = html.match(
-      /<small[^>]*>\s*Solicitante:\s*<\/small>[\s\S]{0,1000}?<a[^>]*>([\s\S]*?)<\/a>/i
-    );
+    const nomeMatch =
+      html.match(
+        /<small[^>]*>\s*Solicitante:\s*<\/small>[\s\S]{0,1000}?<a[^>]*>([\s\S]*?)<\/a>/i
+      ) ||
+      html.match(
+        /<small[^>]*>\s*Solicitante:\s*<\/small>[\s\S]{0,500}?<span[^>]*>([\s\S]*?)<\/span>/i
+      );
 
     if (nomeMatch) {
-      nome = nomeMatch[1]
-        .replace(/<[^>]+>/g, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-
-      // Remove os dados do popover e deixa somente o nome
-      if (nome.includes("'>")) {
-        nome = nome.split("'>")[1].trim();
+      let bruto = nomeMatch[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+      if (bruto.includes("'>")) {
+        bruto = bruto.split("'>").pop().trim();
       }
+      nome = decodificarEntidadesHtml(bruto);
     }
 
-    // ===== TELEFONE =====
     let telefone = null;
-
     const telefoneMatch = html.match(
       /<small[^>]*>\s*Telefone:\s*<\/small>[\s\S]{0,250}?<span[^>]*>\s*([^<]+?)\s*<\/span>/i
     );
 
     if (telefoneMatch) {
-      telefone = telefoneMatch[1]
-        .replace(/\s+/g, ' ')
-        .trim();
+      telefone = decodificarEntidadesHtml(telefoneMatch[1].replace(/\s+/g, ' ').trim());
     }
 
-    // ===== DESCRIÇÃO =====
     let descricaoReal = null;
-
     if (isSuporte) {
-      const descricaoMatch =
-        html.match(
-          /<small[^>]*>\s*Descricao:\s*<\/small>[\s\S]{0,500}?<span[^>]*>([\s\S]*?)<\/span>/i
-        ) ||
-        html.match(
-          /<small[^>]*>\s*Descrição:\s*<\/small>[\s\S]{0,500}?<span[^>]*>([\s\S]*?)<\/span>/i
-        );
+      const descricaoMatch = html.match(
+        /<small[^>]*>\s*Descri(?:c|ç)(?:a|ã)o:\s*<\/small>[\s\S]{0,500}?<span[^>]*>([\s\S]*?)<\/span>/i
+      );
 
       if (descricaoMatch) {
-        descricaoReal = descricaoMatch[1]
-          .replace(/<br\s*\/?>/gi, '\n')
-          .replace(/<[^>]+>/g, '')
-          .replace(/&nbsp;/gi, ' ')
-          .replace(/\s+/g, ' ')
-          .trim();
+        descricaoReal = decodificarEntidadesHtml(
+          descricaoMatch[1]
+            .replace(/<br\s*\/?>/gi, '\n')
+            .replace(/<[^>]+>/g, '')
+            .replace(/[^\S\n]+/g, ' ')
+            .replace(/\n{3,}/g, '\n\n')
+            .trim()
+        );
       }
     }
 
-    log(`[Monitor SARP] Dados solicitante (${chamadoId}):`, {
-      nome,
-      telefone,
-      descricaoReal
-    });
+    log(`[Monitor SARP] Dados solicitante (${chamadoId}):`, { nome, telefone, descricaoReal });
 
     return {
       nome: nome || null,
       telefone: telefone || null,
       descricaoReal: descricaoReal || null
     };
-
   } catch (erro) {
-    console.warn(
-      `[Monitor SARP] Erro ao buscar dados do solicitante ${chamadoId}:`,
-      erro
-    );
-
-    return {
-      nome: null,
-      telefone: null,
-      descricaoReal: null
-    };
+    console.warn(`[Monitor SARP] Erro ao buscar dados do solicitante ${chamadoId}:`, erro);
+    return { nome: null, telefone: null, descricaoReal: null };
   }
 }
 
-// SALVAR DADOS NO STORAGE
-async function salvarMonitor(
-  json,
-  chamados,
-  idsAtuais,
-  novosChamados
-) {
-
+// Persiste somente IDs e falhas de envio; os detalhes ficam em outra chave da sessao.
+async function salvarMonitor({ idsAbertos, idsConhecidos, idsAlertados, falhasNtfy }) {
   const dadosParaSalvar = {
-
-    // Quantidade total no SARP
-    recordsTotal: json?.recordsTotal ?? null,
-
-    // Quantidade encontrada pelo filtro ABERTO
-    recordsFiltered: json?.recordsFiltered ?? null,
-
-    // IDs dos chamados abertos
-    idsAbertos: idsAtuais,
-
-    // Todos os chamados abertos
-    chamados:chamados,
-
-    // Novos encontrados nessa consulta
-    novosChamados: novosChamados,
-
-    // Momento da consulta
+    idsAbertos,
+    idsConhecidos,
+    idsAlertados,
+    falhasNtfy,
     ultimaConsulta: new Date().toISOString()
   };
 
-  //await chrome.storage.local.set({ sarpMonitor: dadosParaSalvar });
   await chrome.storage.session.set({ sarpMonitor: dadosParaSalvar });
-
-  log( '[Monitor SARP] Dados salvos no storage.' );
+  log('[Monitor SARP] Dados salvos no storage.');
 }
 
 // ALARME
-chrome.alarms.onAlarm.addListener(
-  async (alarm) => {
-    if ( alarm.name !== ALARM_NAME ) {
-      return;
-    }
-
-    log( '[Monitor SARP] Pulso de monitoramento.');
-
-    await executarMonitoramento();
+chrome.alarms.onAlarm.addListener(async (alarm) => {
+  if (alarm.name !== ALARM_NAME) {
+    return;
   }
-);
+
+  log('[Monitor SARP] Pulso de monitoramento.');
+  await agendarMonitoramento({ origem: 'alarm', forcar: true });
+});
 
 // ATIVA / DESATIVA MONITORAMENTO E RECEBE MENSAGENS
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   log('[Monitor SARP] Mensagem recebida:', request.action, request);
 
   if (request.action === 'TOGGLE_MONITORING') {
-    // Isolado o async aqui dentro para não quebrar o sendResponse
     (async () => {
-      const isActive = request.payload?.isActive === true;
-      await chrome.storage.sync.set({ isActive });
+      try {
+        const isActive = request.payload?.isActive === true;
+        await chrome.storage.sync.set({ isActive });
 
-      chrome.action.setBadgeText({ text: isActive ? 'ON' : 'OFF' });
-      chrome.action.setBadgeBackgroundColor({ color: isActive ? '#0284c7' : '#64748b' });
+        atualizarBadge(isActive ? 'ON' : 'OFF');
 
-      // Atualiza todas as abas da lista, sem recarregar páginas de detalhes.
-      await recarregarAbasDaListaDeChamados();
+        const abasSarp = await buscarAbasSarp();
+        enviarMensagemParaAbas(abasSarp, { action: 'TOGGLE_HUD', isActive });
 
-      // Se acabou de ativar consulta imediatamente
-      if (isActive) {
-        await chrome.storage.session.remove('sarpMonitor');
-        chrome.alarms.create(ALARM_NAME, { periodInMinutes: 0.5 });
-        log('[Monitor SARP] Alarme criado.');
-        executarMonitoramento();
-      } else {
-        await chrome.alarms.clear(ALARM_NAME);
-        log('[Monitor SARP] Monitor OFF. Alarme removido.');
+        if (isActive) {
+          await chrome.storage.session.remove(['sarpMonitor', 'monitorWasOffline']);
+          await garantirAlarme(true);
+          await agendarMonitoramento({ origem: 'toggle', forcar: true });
+        } else {
+          await garantirAlarme(false);
+          await chrome.storage.session.remove('monitorWasOffline');
+          ultimoStatusMonitor = 'idle';
+        }
+
+        // Atualiza todas as abas da lista, sem recarregar páginas de detalhes
+        await recarregarAbasDaListaDeChamados(abasSarp);
+
+        sendResponse({ success: true, isActive });
+      } catch (erro) {
+        console.warn('[Monitor SARP] Erro ao alternar monitoramento:', erro);
+        sendResponse({ success: false, error: erro.message });
       }
-
-      // Atualiza HUD da pagina
-      chrome.tabs.query({ url: 'https://sarp.saude.rn.gov.br/*' }, (tabs) => {
-        tabs.forEach(tab => {
-          if (tab.id) {
-            chrome.tabs.sendMessage(tab.id, { action: 'TOGGLE_HUD', isActive }).catch(() => {});
-          }
-        });
-      });
-
-      sendResponse({ success: true, isActive });
     })();
-    
-    // Retorna true SÍNCRONO para avisar ao Chrome que responderemos depois
-    return true; 
-  }
 
-  if (request.action === 'OBTER_ULTIMOS_CHAMADOS') {
-    // Busca no storage session e envia a resposta com .then()
-    chrome.storage.session.get(['ultimosChamados', 'atualizadoEm']).then((dados) => {
-      sendResponse({
-        success: true,
-        ultimosChamados: Array.isArray(dados.ultimosChamados) ? dados.ultimosChamados : [],
-        atualizadoEm: dados.atualizadoEm || null
-      });
-    });
-    
-    // Retorna true SÍNCRONO para avisar ao Chrome que responderemos depois
     return true;
   }
 
-  // DEFAULT para qualquer outra chamada desconhecida
-  if (request.action !== 'TOGGLE_MONITORING' && request.action !== 'OBTER_ULTIMOS_CHAMADOS') {
-    sendResponse({ status: 'unknown_action' });
+  if (request.action === 'OBTER_ULTIMOS_CHAMADOS') {
+    chrome.storage.session
+      .get(['ultimosChamados', 'atualizadoEm'])
+      .then((dados) => {
+        sendResponse({
+          success: true,
+          ultimosChamados: Array.isArray(dados.ultimosChamados) ? dados.ultimosChamados : [],
+          atualizadoEm: dados.atualizadoEm || null
+        });
+      })
+      .catch(() => {
+        sendResponse({ success: false, ultimosChamados: [], atualizadoEm: null });
+      });
+
+    return true;
   }
+
+  if (request.action === 'SIMULAR_CHAMADOS') {
+    executarSimulacaoChamados(request.payload || {})
+      .then((resultado) => sendResponse(resultado))
+      .catch((erro) => {
+        console.warn('[Monitor SARP] Erro ao executar simulação:', erro);
+        sendResponse({ success: false, error: erro.message });
+      });
+
+    return true;
+  }
+
+  if (request.action === 'LIMPAR_REGISTROS_HUD') {
+    limparRegistrosHud()
+      .then((resultado) => sendResponse(resultado))
+      .catch((erro) => {
+        console.warn('[Monitor SARP] Erro ao limpar registros HUD:', erro);
+        sendResponse({ success: false, error: erro.message });
+      });
+
+    return true;
+  }
+
+  sendResponse({ status: 'unknown_action' });
+  return false;
 });
 
 // QUANDO UMA ABA É ATIVADA
-chrome.tabs.onActivated.addListener(
-  async (activeInfo) => {
-    const config = await chrome.storage.sync.get([ 'isActive' ]);
-    if (
-      config.isActive !== true
-    ) {
-      return;
-    }
-
-    try {
-
-      const tab = await chrome.tabs.get( activeInfo.tabId );
-
-      // Só importa o dominio SARP
-      if (
-        tab.url &&
-        tab.url.startsWith(
-          'https://sarp.saude.rn.gov.br/'
-        )
-      ) {
-
-        log( '[Monitor SARP] Aba SARP ativada. Consultando...' );
-
-        await executarMonitoramento();
-      }
-
-    } catch (erro) {
-
-      console.warn( '[Monitor SARP] Erro ao verificar aba:', erro );
-
-    }
-
+chrome.tabs.onActivated.addListener(async (activeInfo) => {
+  const { isActive = false } = await chrome.storage.sync.get(['isActive']);
+  if (isActive !== true) {
+    return;
   }
-);
-
-// QUANDO UMA ABA TERMINA DE CARREGAR
-chrome.tabs.onUpdated.addListener(
-
-  async ( tabId, changeInfo, tab
-  ) => {
-
-    if ( changeInfo.status !== 'complete' ) {
-      return;
-    }
-
-    // Só importa o dominio SARP
-    if (
-      !tab.url ||
-      !tab.url.startsWith(
-        'https://sarp.saude.rn.gov.br/'
-      )
-    ) {
-      return;
-    }
-
-    const config =await chrome.storage.sync.get([ 'isActive' ]);
-    
-    if ( config.isActive !== true ) {
-      return;
-    }
-
-    log( '[Monitor SARP] Página SARP carregada. Consultando...' );
-
-    await executarMonitoramento();
-  }
-);
-
-// CONSULTA DE COLETA DE NUMEROS DE CHAMADOS
-async function salvarContadores() {
-  log( '[Monitor SARP] Atualizando contadores de chamados...' );
 
   try {
+    const tab = await chrome.tabs.get(activeInfo.tabId);
+    if (tab.url && tab.url.startsWith(`${SARP_ORIGIN}/`)) {
+      log('[Monitor SARP] Aba SARP ativada. Verificando...');
+      await agendarMonitoramento({ origem: 'tab_activated' });
+    }
+  } catch (erro) {
+    console.warn('[Monitor SARP] Erro ao verificar aba ativada:', erro);
+  }
+});
 
-    // Consultar contadores por status
-    async function consultarStatus(status) {
-      const url = ENDPOINT +
-        '?start=0' +
-        '&length=0' +
-        '&columns[1][search][value]=' +
-        encodeURIComponent(status) +
-        '&_=' +
-      Date.now();
+// QUANDO UMA ABA TERMINA DE CARREGAR
+chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
+  if (changeInfo.status !== 'complete') {
+    return;
+  }
 
-      const response =  await fetch(url, {
+  if (!tab.url || !tab.url.startsWith(`${SARP_ORIGIN}/`)) {
+    return;
+  }
+
+  // Evita disparo duplicado quando o próprio monitor recarrega a lista de chamados
+  if (abasRecarregadasPeloMonitor.has(tabId)) {
+    abasRecarregadasPeloMonitor.delete(tabId);
+    log('[Monitor SARP] Reload interno concluído na aba:', tabId);
+    return;
+  }
+
+  const { isActive = false } = await chrome.storage.sync.get(['isActive']);
+  if (isActive !== true) {
+    return;
+  }
+
+  log('[Monitor SARP] Página SARP carregada. Verificando...');
+  await agendarMonitoramento({ origem: 'tab_updated' });
+});
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  abasRecarregadasPeloMonitor.delete(tabId);
+});
+
+// CONSULTA DE COLETA DE NÚMEROS DE CHAMADOS
+async function salvarContadores(targetSelector = 'TODOS', jsonPrincipal = null) {
+  log('[Monitor SARP] Atualizando contadores de chamados...');
+
+  try {
+    async function consultarContador(status, tipo = null) {
+      const url = construirUrlConsultaChamados({
+        length: 0,
+        status,
+        tipo,
+        completo: false
+      });
+
+      const response = await fetchComTimeout(url, {
         method: 'GET',
         credentials: 'include',
         cache: 'no-store',
-        headers: {
-          'Accept': 'application/json, text/javascript, */*; q=0.01',
-          'X-Requested-With': 'XMLHttpRequest'
-      }});
+        headers: AJAX_HEADERS
+      });
 
       if (!response.ok) {
-        throw new Error(
-          `HTTP ${response.status} - Status: ${status}`
-        );
+        throw new Error(`HTTP ${response.status} - Status: ${status}`);
       }
 
       const json = await response.json();
-      return Number( json?.recordsFiltered ?? 0 );
+      return Number(json?.recordsFiltered ?? 0);
     }
 
-    // Consulta de suporte abertos
-    async function consultarSuporte() {
-      const url = ENDPOINT +
-        '?start=0' +
-        '&length=0' +
+    // Reutiliza o total de ABERTOS quando o filtro principal já consultou TODOS
+    const promiseAbertos =
+      targetSelector === 'TODOS' && jsonPrincipal && jsonPrincipal.recordsFiltered !== undefined
+        ? Promise.resolve(Number(jsonPrincipal.recordsFiltered))
+        : consultarContador('ABERTO');
 
-        // STATUS = ABERTO
-        '&columns[1][search][value]=ABERTO' +
-
-        // TIPO = SUPORTE
-        '&columns[4][search][value]=SUPORTE' +
-        '&_=' +
-      Date.now();
-
-      const response = await fetch(url, {
-        method: 'GET',
-        credentials: 'include',
-        cache: 'no-store',
-        headers: {
-          'Accept': 'application/json, text/javascript, */*; q=0.01',
-          'X-Requested-With': 'XMLHttpRequest'
-      }});
-
-      if (!response.ok) {
-        throw new Error(
-          `HTTP ${response.status} - Suporte`
-        );
-      }
-
-      const json = await response.json();
-      return Number( json?.recordsFiltered ?? 0 );
-
-    }
-
-    // Consulta os contadores de modo paralelo
-    const [
-      nAbertos,
-      nFechados,
-      nAtendimentos,
-      nPendentes,
-      nSuporte
-    ] = await Promise.all([
-      consultarStatus('ABERTO'),
-      consultarStatus('FECHADO'),
-      consultarStatus('EM ATENDIMENTO'),
-      consultarStatus('PENDENTE'),
-      consultarSuporte()
+    const [nAbertos, nFechados, nAtendimentos, nPendentes] = await Promise.all([
+      promiseAbertos,
+      consultarContador('FECHADO'),
+      consultarContador('EM ATENDIMENTO'),
+      consultarContador('PENDENTE')
     ]);
 
-    // Salva a pesquisa
-    await chrome.storage.sync.set({
+    const novosValores = {
       nAbertos,
       nFechados,
       nAtendimentos,
       nPendentes,
-      nSuporte
-    });
+      ...(targetSelector === 'SUPORTE' && jsonPrincipal?.recordsFiltered !== undefined
+        ? { nSuporte: Number(jsonPrincipal.recordsFiltered) }
+        : {})
+    };
 
-    log( '[Monitor SARP] Contadores atualizados:',
-      {
-        nAbertos,
-        nFechados,
-        nAtendimentos,
-        nPendentes,
-        nSuporte
-      }
+    // Evita escritas desnecessárias no chrome.storage.sync e re-renderizações no content script
+    const atuais = await chrome.storage.sync.get(Object.keys(novosValores));
+    const houveAlteracao = Object.entries(novosValores).some(
+      ([chave, valor]) => Number(atuais[chave]) !== valor
     );
 
+    if (houveAlteracao) {
+      await chrome.storage.sync.set(novosValores);
+      log('[Monitor SARP] Contadores atualizados:', novosValores);
+    }
   } catch (erro) {
-
-    console.warn( '[Monitor SARP] Erro ao atualizar contadores:', erro);
-
+    console.warn('[Monitor SARP] Erro ao atualizar contadores:', erro);
   }
 }
 
-// Limpa quando muda o target (TODOS / SUPORTE)
-chrome.storage.onChanged.addListener(
-  async (changes, areaName) => {
-
-    if (areaName !== 'sync') {
-      return;
-    }
-
-    if (changes.targetSelector) {
-
-      log( '[Monitor SARP] Tipo de chamado alterado. Limpando referência.');
-
-      await chrome.storage.session.remove('sarpMonitor');
-
-      // Recarrega todas as abas da lista, sem recarregar páginas de detalhes.
-      await recarregarAbasDaListaDeChamados();
-    }
+// Ao mudar o filtro, redefine a linha de base para evitar comparar filtros diferentes.
+chrome.storage.onChanged.addListener(async (changes, areaName) => {
+  if (areaName !== 'sync') {
+    return;
   }
-);
 
-//
-//
+  if (changes.targetSelector) {
+    log('[Monitor SARP] Tipo de chamado alterado. Limpando referência.');
+
+    // Se houver monitoramento em curso, aguarda terminar antes de redefinir a referência
+    if (monitoramentoEmAndamento) {
+      try {
+        await monitoramentoEmAndamento;
+      } catch {
+        // Ignora erro da execução anterior
+      }
+    }
+
+    await chrome.storage.session.remove('sarpMonitor');
+
+    const { isActive = false } = await chrome.storage.sync.get(['isActive']);
+    if (isActive === true) {
+      await agendarMonitoramento({ origem: 'toggle', forcar: true });
+    }
+
+    await recarregarAbasDaListaDeChamados();
+  }
+});
+
 // FUNÇÃO DE TESTE: ENVIA TODOS OS CHAMADOS ABERTOS PARA O ntfy
 async function testeNtfy() {
-  log( '[Monitor SARP] ===== INÍCIO DO TESTE DE NOTIFICAÇÃO =====' );
+  console.info('[Monitor SARP] ===== INÍCIO DO TESTE DE NOTIFICAÇÃO =====');
   try {
-    // CONSULTA O SARP REAL
     const resultado = await consultarChamados();
-    // VERIFICA AUTENTICAÇÃO
-    if ( !resultado.logado ) {
-      console.warn( '[Monitor SARP] Teste cancelado: usuário não está logado.', resultado.motivo || '' );
+    if (!resultado.logado) {
+      console.warn('[Monitor SARP] Teste cancelado: usuário não está logado.', resultado.motivo || '');
       return;
     }
-    // PEGA OS REGISTROS DO JSON
-    const registros = Array.isArray( resultado.json?.data )
-        ? resultado.json.data
-        : [];
 
-    log( `[Monitor SARP] ${registros.length} registros recebidos no JSON.`);
-    // FILTRA SOMENTE OS CHAMADOS ABERTOS
+    const registros = Array.isArray(resultado.json?.data) ? resultado.json.data : [];
     const chamadosAbertos = registros.filter(
-        chamado => {
-          return String(
-            chamado?.status?.name || ''
-          )
-            .trim()
-            .toUpperCase() === 'ABERTO';
-        }
-      );
+      (chamado) => String(chamado?.status?.name || '').trim().toUpperCase() === 'ABERTO'
+    );
 
-    log( `[Monitor SARP] ${chamadosAbertos.length} chamados ABERTOS encontrados para teste.` );
-    // CONVERTE PARA O MESMO FORMATO
-    // UTILIZADO PELO MONITOR REAL
-    const chamados = chamadosAbertos.map( extrairDadosChamado );
-    // VERIFICA SE EXISTEM CHAMADOS
-    if ( chamados.length === 0) {
-      log( '[Monitor SARP] Nenhum chamado aberto encontrado.');
+    const chamados = deduplicarChamadosPorId(chamadosAbertos.map(extrairDadosChamado));
+    if (chamados.length === 0) {
+      console.info('[Monitor SARP] Nenhum chamado aberto encontrado.');
       return;
     }
-    log( '[Monitor SARP] Chamados que serão enviados:', chamados);
-    // ENVIA TODOS COMO SE FOSSEM NOVOS
+
     await notificarNovosChamados(chamados, false);
-    log( '[Monitor SARP] ===== FIM DO TESTE DE NOTIFICAÇÃO =====');
+    console.info('[Monitor SARP] ===== FIM DO TESTE DE NOTIFICAÇÃO =====');
   } catch (erro) {
-    console.warn( '[Monitor SARP] Erro durante teste de notificação:', erro );
+    console.warn('[Monitor SARP] Erro durante teste de notificação:', erro);
   }
 }
 globalThis.testeNtfy = testeNtfy;
+
+
+// =====================================================
+// TESTE DE ADMINISTRADOR — 10 CHAMADOS SIMULADOS
+// =====================================================
+async function executarSimulacaoChamados({
+  quantidade = 1,
+  enviarNtfy = false,
+  registrarNosUltimos = true,
+  exibirAlertaNavegador = true
+} = {}) {
+  // A simulacao usa dados locais e limita a quantidade aos exemplos disponiveis.
+  const qtd = Math.min(Math.max(Number.parseInt(quantidade, 10) || 1, 1), CHAMADOS_SIMULADOS.length);
+  const agora = Date.now();
+
+  const selecionados = CHAMADOS_SIMULADOS.slice(0, qtd).map((item, idx) => ({
+    ...item,
+    criadoEm: new Date(agora - idx * 1000).toISOString()
+  }));
+
+  let enviadasNtfy = 0;
+  let falhasNtfy = 0;
+
+  if (enviarNtfy) {
+    const { ntfyURL = '' } = await chrome.storage.sync.get(['ntfyURL']);
+    const ntfyUrlLimpa = String(ntfyURL || '').trim();
+
+    if (!isUrlHttpValida(ntfyUrlLimpa)) {
+      return {
+        success: false,
+        error: 'Configure uma URL ntfy válida antes de simular o envio para o ntfy.'
+      };
+    }
+
+    for (const chamado of selecionados) {
+      const mensagem = formatarMensagemNtfy(chamado, {
+        nome: chamado.solicitanteNome,
+        telefone: chamado.solicitanteTelefone,
+        descricaoReal: chamado.descricaoReal
+      });
+
+      const ok = await enviarParaNtfy(mensagem, ntfyUrlLimpa);
+      if (ok) {
+        enviadasNtfy++;
+      } else {
+        falhasNtfy++;
+      }
+    }
+  }
+
+  const atualizadoEm = formatarData(new Date());
+  const loteHud = selecionados.map((chamado) =>
+    montarItemResumoHud(chamado, {
+      nome: chamado.solicitanteNome,
+      telefone: chamado.solicitanteTelefone
+    })
+  );
+
+  if (registrarNosUltimos) {
+    await chrome.storage.session.set({
+      ultimosChamados: loteHud,
+      atualizadoEm
+    });
+
+    const abasSarp = await buscarAbasSarp();
+    enviarMensagemParaAbas(abasSarp, {
+      action: 'ATUALIZAR_HUD_CHAMADOS',
+      chamados: loteHud,
+      atualizadoEm
+    });
+  }
+
+  if (exibirAlertaNavegador) {
+    const batchId = `sim-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const abasHttp = await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] });
+    enviarMensagemParaAbas(abasHttp, {
+      action: 'NOVOS_CHAMADOS_DETECTADOS',
+      quantidade: selecionados.length,
+      batchId
+    });
+  }
+
+  return {
+    success: true,
+    totalSimulados: selecionados.length,
+    enviadasNtfy,
+    falhasNtfy,
+    registrado: Boolean(registrarNosUltimos),
+    alertaExibido: Boolean(exibirAlertaNavegador)
+  };
+}
+
+async function limparRegistrosHud() {
+  await chrome.storage.session.remove(['ultimosChamados', 'atualizadoEm']);
+  const abasSarp = await buscarAbasSarp();
+  enviarMensagemParaAbas(abasSarp, {
+    action: 'ATUALIZAR_HUD_CHAMADOS',
+    chamados: [],
+    atualizadoEm: null
+  });
+  return { success: true };
+}

@@ -1,56 +1,108 @@
 #monitor-sarp-aviso-novos-chamados {
+    --ms-card-bg: rgba(15, 23, 42, 0.94);
+    --ms-card-border: rgba(56, 189, 248, 0.35);
+    --ms-card-accent: #38bdf8;
+    --ms-card-title: #f8fafc;
+    --ms-card-text: #cbd5e1;
+    --ms-card-icon-bg: rgba(56, 189, 248, 0.16);
+    --ms-card-close: #94a3b8;
+    --ms-card-close-hover: rgba(148, 163, 184, 0.16);
+    --ms-card-shadow: 0 12px 32px rgba(2, 6, 23, 0.45);
+
     position: fixed;
     top: 16px;
     right: 16px;
     z-index: 2147483647;
     display: flex;
-    align-items: flex-start;
-    gap: 16px;
-    width: min(340px, calc(100vw - 32px));
-    padding: 14px 12px 14px 16px;
-    border: 1px solid #93c5fd;
-    border-left: 4px solid #2563eb;
-    border-radius: 10px;
-    background: #eff6ff;
-    color: #1e3a8a;
-    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.2);
+    align-items: center;
+    gap: 12px;
+    width: min(350px, calc(100vw - 32px));
+    padding: 13px 12px 13px 14px;
+    border: 1px solid var(--ms-card-border);
+    border-left: 4px solid var(--ms-card-accent);
+    border-radius: 12px;
+    background: var(--ms-card-bg);
+    backdrop-filter: blur(10px);
+    color: var(--ms-card-text);
+    box-shadow: var(--ms-card-shadow);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     box-sizing: border-box;
+    animation: monitorSarpCardSlideIn 0.2s ease-out;
+}
+
+#monitor-sarp-aviso-novos-chamados[data-monitor-theme="light"] {
+    --ms-card-bg: rgba(255, 255, 255, 0.96);
+    --ms-card-border: #bfdbfe;
+    --ms-card-accent: #0284c7;
+    --ms-card-title: #0f172a;
+    --ms-card-text: #334155;
+    --ms-card-icon-bg: #e0f2fe;
+    --ms-card-close: #475569;
+    --ms-card-close-hover: #e2e8f0;
+    --ms-card-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
+}
+
+@keyframes monitorSarpCardSlideIn {
+    from {
+        opacity: 0;
+        transform: translateY(-8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+#monitor-sarp-aviso-novos-chamados .monitor-sarp-aviso-icone {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    background: var(--ms-card-icon-bg);
+    color: var(--ms-card-accent);
+    font-size: 15px;
+    font-weight: 800;
 }
 
 #monitor-sarp-aviso-novos-chamados .monitor-sarp-aviso-texto {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 4px;
+    gap: 2px;
     min-width: 0;
     font-size: 13px;
-    line-height: 1.4;
+    line-height: 1.35;
 }
 
 #monitor-sarp-aviso-novos-chamados .monitor-sarp-aviso-texto strong {
-    font-size: 14px;
+    font-size: 13.5px;
     font-weight: 700;
+    color: var(--ms-card-title);
 }
 
 #monitor-sarp-aviso-novos-chamados .monitor-sarp-aviso-fechar {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 24px;
-    height: 24px;
-    margin: -4px -2px 0 0;
+    width: 26px;
+    height: 26px;
+    margin: -2px -2px 0 0;
     padding: 0;
     border: 0;
-    border-radius: 5px;
+    border-radius: 7px;
     background: transparent;
-    color: #1e40af;
+    color: var(--ms-card-close);
     font: inherit;
-    font-size: 22px;
+    font-size: 20px;
     line-height: 1;
     cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
 }
 
 #monitor-sarp-aviso-novos-chamados .monitor-sarp-aviso-fechar:hover {
-    background: #dbeafe;
+    background: var(--ms-card-close-hover);
+    color: var(--ms-card-title);
 }
