@@ -15,6 +15,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const btnThemeOptions = document.getElementById('btnThemeOptions');
   const themeLabel = document.getElementById('themeLabel');
+  const filterStyleOptions = document.querySelectorAll('input[name="tableFilterStyle"]');
+  const filterStyleStatus = document.getElementById('filterStyleStatus');
+  const skinOptions = document.querySelectorAll('input[name="pageSkin"]');
+  const skinStatus = document.getElementById('skinStatus');
 
   const simQuantidadeRange = document.getElementById('simQuantidadeRange');
   const simQuantidadeSelect = document.getElementById('simQuantidadeSelect');
@@ -30,6 +34,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const timersStatus = new WeakMap();
   let temaAtual = 'dark';
+  let estiloFiltroSalvo = 'original';
+  let skinSalva = 'original';
+  const estilosFiltroValidos = ['original', 'soft', 'glass', 'underline'];
+  const skinsValidas = ['original', 'graphite', 'aurora', 'lavender'];
 
   // Todas as telas da extensão usam a preferência compartilhada de tema.
   function aplicarTema(tema) {
@@ -56,6 +64,22 @@ document.addEventListener('DOMContentLoaded', () => {
     }, duracaoMs);
 
     timersStatus.set(elemento, novoTimer);
+  }
+
+  function selecionarEstiloFiltro(estilo) {
+    const estiloValido = estilosFiltroValidos.includes(estilo) ? estilo : 'original';
+    filterStyleOptions.forEach((opcao) => {
+      opcao.checked = opcao.value === estiloValido;
+    });
+    return estiloValido;
+  }
+
+  function selecionarSkin(skin) {
+    const skinValida = skinsValidas.includes(skin) ? skin : 'original';
+    skinOptions.forEach((opcao) => {
+      opcao.checked = opcao.value === skinValida;
+    });
+    return skinValida;
   }
 
   function atualizarPreviaSimulacao(qtd) {
@@ -251,16 +275,28 @@ document.addEventListener('DOMContentLoaded', () => {
     {
       targetSelector: 'TODOS',
       ntfyURL: '',
-      extensionTheme: 'dark'
+      extensionTheme: 'dark',
+      tableFilterStyle: 'original',
+      pageSkin: 'original'
     },
     (items) => {
       targetSelector.value = items.targetSelector || 'TODOS';
       ntfyURL.value = items.ntfyURL || '';
       aplicarTema(items.extensionTheme);
+      estiloFiltroSalvo = selecionarEstiloFiltro(items.tableFilterStyle);
+      skinSalva = selecionarSkin(items.pageSkin);
     }
   );
 
   chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName === 'sync' && changes.pageSkin) {
+      skinSalva = selecionarSkin(changes.pageSkin.newValue);
+    }
+
+    if (areaName === 'sync' && changes.tableFilterStyle) {
+      estiloFiltroSalvo = selecionarEstiloFiltro(changes.tableFilterStyle.newValue);
+    }
+
     if (areaName === 'sync' && changes.extensionTheme) {
       aplicarTema(changes.extensionTheme.newValue);
     }
@@ -270,6 +306,44 @@ document.addEventListener('DOMContentLoaded', () => {
     const novoTema = temaAtual === 'dark' ? 'light' : 'dark';
     aplicarTema(novoTema);
     chrome.storage.sync.set({ extensionTheme: novoTema });
+  });
+
+  filterStyleOptions.forEach((opcao) => {
+    opcao.addEventListener('change', () => {
+      if (!opcao.checked) return;
+
+      chrome.storage.sync.set({ tableFilterStyle: opcao.value }, () => {
+        if (chrome.runtime.lastError) {
+          selecionarEstiloFiltro(estiloFiltroSalvo);
+          mostrarStatus(
+            filterStyleStatus,
+            'Não foi possível salvar o estilo dos filtros.',
+            '#ef4444'
+          );
+          return;
+        }
+
+        estiloFiltroSalvo = opcao.value;
+        mostrarStatus(filterStyleStatus, 'Estilo aplicado e salvo.', '#10b981', 2200);
+      });
+    });
+  });
+
+  skinOptions.forEach((opcao) => {
+    opcao.addEventListener('change', () => {
+      if (!opcao.checked) return;
+
+      chrome.storage.sync.set({ pageSkin: opcao.value }, () => {
+        if (chrome.runtime.lastError) {
+          selecionarSkin(skinSalva);
+          mostrarStatus(skinStatus, 'Não foi possível salvar a skin.', '#ef4444');
+          return;
+        }
+
+        skinSalva = opcao.value;
+        mostrarStatus(skinStatus, 'Skin aplicada e salva.', '#10b981', 2200);
+      });
+    });
   });
 
   // Salvar preferências

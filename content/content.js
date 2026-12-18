@@ -13,7 +13,10 @@ log('[Monitor SARP] Content script ativo na página:', window.location.href);
 const OFFLINE_ID = 'monitor-sarp-offline-overlay';
 const NTFY_MODAL_ID = 'monitor-sarp-ntfy-modal';
 let temaExtensaoAtual = 'dark';
+let estiloFiltroTabela = 'original';
+let skinPagina = 'original';
 let observadorHUD = null;
+let observadorColunaPrioridade = null;
 let monitorHUDAtivo = false;
 
 function aplicarTemaNosModais(tema) {
@@ -32,23 +35,141 @@ chrome.storage.sync.get(['extensionTheme'], (data) => {
   aplicarTemaNosModais(data?.extensionTheme);
 });
 
+chrome.storage.sync.get(['tableFilterStyle', 'pageSkin'], (data) => {
+  estiloFiltroTabela = ['original', 'soft', 'glass', 'underline'].includes(data?.tableFilterStyle)
+    ? data.tableFilterStyle
+    : 'original';
+  aplicarEstiloFiltroTabela();
+  aplicarSkinPagina(data?.pageSkin);
+});
+
 function isPaginaChamados() {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
   return path === '/ti/chamados';
 }
+
+document.documentElement.dataset.monitorSkinEnabled = 'true';
+document.documentElement.dataset.monitorSkin = 'original';
+
+if (isPaginaChamados()) {
+  document.documentElement.dataset.monitorPage = 'chamados';
+}
+
+function aplicarEstiloFiltroTabela(estilo = estiloFiltroTabela) {
+  if (!isPaginaChamados()) {
+    return;
+  }
+
+  estiloFiltroTabela = ['original', 'soft', 'glass', 'underline'].includes(estilo)
+    ? estilo
+    : 'original';
+  const wrapper = document.querySelector('#DataTables_Table_0_wrapper');
+  if (wrapper) {
+    wrapper.dataset.monitorFilterStyle = estiloFiltroTabela;
+  }
+}
+
+function aplicarSkinPagina(skin = skinPagina) {
+  skinPagina = ['original', 'graphite', 'aurora', 'lavender'].includes(skin)
+    ? skin
+    : 'original';
+  document.documentElement.dataset.monitorSkin = skinPagina;
+  aplicarIconesContadores(skinPagina);
+}
+
+function aplicarIconesContadores(skin = skinPagina) {
+  document.querySelectorAll('.monitor-sarp-contador-icone > i[data-icon-original]').forEach((icone) => {
+    const skins = ['original', 'graphite', 'aurora', 'lavender'];
+    const classes = skins
+      .map((nomeSkin) => icone.getAttribute(`data-icon-${nomeSkin}`))
+      .filter(Boolean);
+    const classeAtiva = icone.getAttribute(`data-icon-${skin}`)
+      || icone.getAttribute('data-icon-original');
+
+    icone.classList.remove(...classes);
+    icone.classList.add(classeAtiva);
+  });
+}
+
+function aplicarClasseColunaPrioridade(tabela) {
+  tabela.querySelectorAll('tbody td.monitor-sarp-priority-cell')
+    .forEach((celula) => celula.classList.remove('monitor-sarp-priority-cell'));
+
+  const cabecalho = Array.from(tabela.tHead?.rows || [])
+    .find((linha) => !linha.classList.contains('filters'));
+  if (!cabecalho) {
+    return;
+  }
+
+  const indicePrioridade = Array.from(cabecalho.cells)
+    .findIndex((celula) => celula.textContent?.trim().toLowerCase().includes('prioridade'));
+  if (indicePrioridade < 0) {
+    return;
+  }
+
+  Array.from(tabela.tBodies).forEach((corpo) => {
+    Array.from(corpo.rows).forEach((linha) => {
+      linha.cells[indicePrioridade]?.classList.add('monitor-sarp-priority-cell');
+    });
+  });
+}
+
+function observarColunaPrioridade() {
+  if (!isPaginaChamados()) {
+    return;
+  }
+
+  const tabela = document.querySelector('#DataTables_Table_0');
+  if (tabela) {
+    aplicarClasseColunaPrioridade(tabela);
+    observadorColunaPrioridade = new MutationObserver(() => aplicarClasseColunaPrioridade(tabela));
+    observadorColunaPrioridade.observe(tabela, { childList: true, subtree: true });
+    return;
+  }
+
+  observadorColunaPrioridade = new MutationObserver(() => {
+    const tabelaCarregada = document.querySelector('#DataTables_Table_0');
+    if (!tabelaCarregada) {
+      return;
+    }
+
+    observadorColunaPrioridade.disconnect();
+    aplicarClasseColunaPrioridade(tabelaCarregada);
+    observadorColunaPrioridade = new MutationObserver(() => aplicarClasseColunaPrioridade(tabelaCarregada));
+    observadorColunaPrioridade.observe(tabelaCarregada, { childList: true, subtree: true });
+  });
+  observadorColunaPrioridade.observe(document.documentElement, { childList: true, subtree: true });
+}
+
+observarColunaPrioridade();
 
 const preferenciasInterface = {
   uiShowTopMenu: true,
   uiShowSidebar: true,
   uiIntegrateUser: false
 };
+let sidebarVisibilidadeAnterior = null;
+let sidebarOcultaInicialmente = false;
+let fallbackSanfonadoSidebarAtivo = false;
 let perfilIntegrado = null;
 let observadorPerfil = null;
 
 function aplicarPreferenciasInterface() {
   const html = document.documentElement;
+  const sidebarVisivel = preferenciasInterface.uiShowSidebar;
+
   html.dataset.monitorTopMenu = preferenciasInterface.uiShowTopMenu ? 'visible' : 'hidden';
-  html.dataset.monitorSidebar = preferenciasInterface.uiShowSidebar ? 'visible' : 'hidden';
+  html.dataset.monitorSidebar = sidebarVisivel ? 'visible' : 'hidden';
+
+  if (sidebarVisibilidadeAnterior === null) {
+    sidebarOcultaInicialmente = !sidebarVisivel;
+  } else if (sidebarVisibilidadeAnterior === false && sidebarVisivel) {
+    if (sidebarOcultaInicialmente) {
+      habilitarFallbackSanfonadoSidebar();
+    }
+    window.dispatchEvent(new Event('resize'));
+  }
+  sidebarVisibilidadeAnterior = sidebarVisivel;
 
   if (preferenciasInterface.uiIntegrateUser && moverPerfilParaTitulo()) {
     html.dataset.monitorIntegrateUser = 'true';
@@ -65,6 +186,54 @@ function aplicarPreferenciasInterface() {
     restaurarPerfilNaBarraOriginal();
     observadorPerfil?.disconnect();
     observadorPerfil = null;
+  }
+}
+
+function habilitarFallbackSanfonadoSidebar() {
+  if (fallbackSanfonadoSidebarAtivo) {
+    return;
+  }
+
+  fallbackSanfonadoSidebarAtivo = true;
+  document.addEventListener('click', (event) => {
+    const origem = event.target instanceof Element ? event.target : event.target?.parentElement;
+    const link = origem?.closest('#sidebar .sidebar-item.has-sub > .sidebar-link');
+    const item = link?.parentElement;
+    const submenu = item?.querySelector(':scope > .submenu');
+    if (!link || !item || !submenu) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopImmediatePropagation();
+
+    const abrir = !submenu.classList.contains('submenu-open');
+    if (abrir) {
+      item.parentElement?.querySelectorAll(':scope > .sidebar-item.has-sub').forEach((irmao) => {
+        if (irmao !== item) {
+          atualizarSubmenuSidebar(irmao, false);
+        }
+      });
+    }
+    atualizarSubmenuSidebar(item, abrir);
+  }, true);
+}
+
+function atualizarSubmenuSidebar(item, aberto) {
+  const link = item.querySelector(':scope > .sidebar-link');
+  const submenu = item.querySelector(':scope > .submenu');
+  if (!submenu) {
+    return;
+  }
+
+  item.classList.toggle('active', aberto);
+  submenu.classList.toggle('active', aberto);
+  submenu.classList.toggle('submenu-open', aberto);
+  submenu.classList.toggle('submenu-closed', !aberto);
+  link?.setAttribute('aria-expanded', String(aberto));
+
+  if (aberto && submenu.scrollHeight > 0) {
+    submenu.style.setProperty('--submenu-height', `${submenu.scrollHeight}px`);
   }
 }
 
@@ -347,6 +516,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 // INJETA HUD PEQUENO "MONITOR SARP ATIVO"
 function injectMonitorHUD() {
   monitorHUDAtivo = true;
+  document.documentElement.dataset.monitorActive = 'true';
   atualizarEtiquetaMonitorAtivo();
 
   if (!isPaginaChamados()) {
@@ -411,6 +581,7 @@ function posicionarMonitorHUD(hud, alvo) {
 // REMOVE HUD
 function removeMonitorHUD() {
   monitorHUDAtivo = false;
+  document.documentElement.dataset.monitorActive = 'false';
   atualizarEtiquetaMonitorAtivo();
   observadorHUD?.disconnect();
   observadorHUD = null;
@@ -461,6 +632,8 @@ function personalizarPaginaChamados() {
     log('[Monitor SARP] Elementos do DataTables ainda não encontrados.');
     return false;
   }
+
+  aplicarEstiloFiltroTabela();
 
   let barraInferior = document.getElementById('monitor-sarp-barra-tabela');
   if (!barraInferior) {
@@ -523,7 +696,7 @@ async function atualizarContadoresPagina() {
         <div class="monitor-sarp-contadores">
           <div class="monitor-sarp-contador">
             <div class="monitor-sarp-contador-icone aberto">
-              <i class="bi bi-ticket-perforated"></i>
+              <i class="bi bi-ticket-perforated" data-icon-original="bi-ticket-perforated" data-icon-graphite="bi-folder2-open" data-icon-aurora="bi-folder2-open" data-icon-lavender="bi-folder2-open"></i>
             </div>
             <div class="monitor-sarp-contador-info">
               <span>Abertos</span>
@@ -533,7 +706,7 @@ async function atualizarContadoresPagina() {
 
           <div class="monitor-sarp-contador">
             <div class="monitor-sarp-contador-icone atendimento">
-              <i class="bi bi-headset"></i>
+              <i class="bi bi-headset" data-icon-original="bi-headset" data-icon-graphite="bi-tools" data-icon-aurora="bi-tools" data-icon-lavender="bi-tools"></i>
             </div>
             <div class="monitor-sarp-contador-info">
               <span>Em Atendimento</span>
@@ -543,7 +716,7 @@ async function atualizarContadoresPagina() {
 
           <div class="monitor-sarp-contador">
             <div class="monitor-sarp-contador-icone pendente">
-              <i class="bi bi-ticket"></i>
+              <i class="bi bi-ticket" data-icon-original="bi-ticket" data-icon-graphite="bi-hourglass-bottom" data-icon-aurora="bi-hourglass-bottom" data-icon-lavender="bi-hourglass-bottom"></i>
             </div>
             <div class="monitor-sarp-contador-info">
               <span>Pendentes</span>
@@ -553,7 +726,7 @@ async function atualizarContadoresPagina() {
 
           <div class="monitor-sarp-contador">
             <div class="monitor-sarp-contador-icone fechado">
-              <i class="bi bi-ticket-detailed"></i>
+              <i class="bi bi-ticket-detailed" data-icon-original="bi-ticket-detailed" data-icon-graphite="bi-check2-circle" data-icon-aurora="bi-check2-circle" data-icon-lavender="bi-check2-circle"></i>
             </div>
             <div class="monitor-sarp-contador-info">
               <span>Fechados</span>
@@ -570,6 +743,8 @@ async function atualizarContadoresPagina() {
       }
       titulo.insertAdjacentElement('afterend', painel);
     }
+
+    aplicarIconesContadores(skinPagina);
 
     const mapaValores = {
       'monitor-sarp-abertos': nAbertos,
@@ -652,6 +827,14 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 
   if (changes.extensionTheme) {
     aplicarTemaNosModais(changes.extensionTheme.newValue);
+  }
+
+  if (changes.tableFilterStyle) {
+    aplicarEstiloFiltroTabela(changes.tableFilterStyle.newValue);
+  }
+
+  if (changes.pageSkin) {
+    aplicarSkinPagina(changes.pageSkin.newValue);
   }
 
   let preferenciasAlteradas = false;

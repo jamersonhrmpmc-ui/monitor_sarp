@@ -25,6 +25,10 @@ No popup do Monitor SARP, o card **Modificação de interface** permite mostrar 
 
 As opções visuais são independentes do monitoramento e ficam salvas entre as sessões. Por padrão, os menus são exibidos e o perfil permanece na barra superior.
 
+Na página de **Configurações**, o card **Filtros da tabela de chamados** permite manter o estilo original ou escolher entre os estilos Suave, Vidro e Minimalista. A preferência é aplicada automaticamente apenas em `/ti/chamados` e respeita os temas claro e escuro do SARP.
+
+No mesmo card de **Aparência**, a opção **Skin completa da página** oferece o visual Original e as skins Grafite, Aurora e Lavanda. Cada skin tem paletas próprias para os temas claro e escuro do SARP e altera superfícies, cartões, filtros, botões e menus em todas as páginas do sistema. A skin Grafite combina superfícies cinza no tema claro com um tema escuro azul-noite quase preto.
+
 ## 🔔 Avisos de novos chamados
 
 Quando o monitor detectar chamados novos, a extensão mostra um aviso azul no canto superior direito e adiciona ao título da aba a quantidade de chamados recebidos em qualquer site aberto no navegador. Fechar o aviso também limpa o contador do título naquela aba.
