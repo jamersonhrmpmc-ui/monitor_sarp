@@ -29,6 +29,8 @@ As opções visuais são independentes do monitoramento e ficam salvas entre as 
 
 Quando o monitor detectar chamados novos, a extensão mostra um aviso azul no canto superior direito e adiciona ao título da aba a quantidade de chamados recebidos em qualquer site aberto no navegador. Fechar o aviso também limpa o contador do título naquela aba.
 
+Também é exibida uma notificação do sistema operacional com a quantidade de chamados novos. Ao clicar nela, o Monitor SARP ativa uma aba do SARP já aberta e leva à lista de chamados; se não houver uma aba do SARP aberta, abre uma nova.
+
 Para essa funcionalidade, a extensão solicita acesso a páginas HTTP e HTTPS, inclusive sites fora do SARP. O conteúdo dessas páginas não é coletado; o script adicional apenas exibe o aviso e atualiza o título da aba.
 
 ---

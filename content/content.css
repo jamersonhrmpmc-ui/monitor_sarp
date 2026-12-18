@@ -5,6 +5,10 @@ html[data-bs-theme="dark"] {
     --monitor-hud-bg: #0f172a;
     --monitor-hud-text: #f8fafc;
     --monitor-hud-border: #334155;
+    --monitor-hud-accent: #20c997;
+    --monitor-hud-accent-soft: rgba(32, 201, 151, 0.14);
+    --monitor-hud-grid: rgba(32, 201, 151, 0.12);
+    --monitor-hud-accent-border: rgba(32, 201, 151, 0.45);
     --monitor-bg: #1e1e2d;
     --monitor-bg-item: #252536;
     --monitor-bg-hover: #292e33;
@@ -28,6 +32,10 @@ html[data-bs-theme="light"] {
     --monitor-hud-bg: #ffffff;
     --monitor-hud-text: #212529;
     --monitor-hud-border: #dee2e6;
+    --monitor-hud-accent: #146c43;
+    --monitor-hud-accent-soft: #e8f4ec;
+    --monitor-hud-grid: rgba(20, 108, 67, 0.13);
+    --monitor-hud-accent-border: #198754;
     --monitor-bg: #ffffff;
     --monitor-bg-item: #f8f9fa;
     --monitor-bg-hover: #eef0f2;
@@ -56,15 +64,15 @@ html[data-bs-theme="light"] {
     margin: 0 0 0 9px;
     padding: 3px 4px;
     vertical-align: middle;
-    background-color: rgba(32, 201, 151, 0.1);
+    background-color: var(--monitor-hud-accent-soft);
     background-image:
-        linear-gradient(rgba(32, 201, 151, 0.07) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(32, 201, 151, 0.07) 1px, transparent 1px);
+        linear-gradient(var(--monitor-hud-grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--monitor-hud-grid) 1px, transparent 1px);
     background-size: 7px 7px;
-    color: var(--monitor-success);
-    border: 1px solid rgba(32, 201, 151, 0.28);
+    color: var(--monitor-hud-accent);
+    border: 1px solid var(--monitor-hud-accent-border);
     border-radius: 5px;
-    box-shadow: inset 0 0 8px rgba(32, 201, 151, 0.08);
+    box-shadow: inset 0 0 8px var(--monitor-hud-grid);
     pointer-events: none;
     user-select: none;
 }
@@ -78,7 +86,7 @@ html[data-bs-theme="light"] {
 #monitor-sarp-hud path {
     fill: none;
     stroke: currentColor;
-    stroke-width: 1.8;
+    stroke-width: 2.2;
     stroke-linecap: round;
     stroke-linejoin: round;
     stroke-dasharray: 24 60;

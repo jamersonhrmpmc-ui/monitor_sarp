@@ -96,6 +96,60 @@ async function buscarAbasSarp() {
   return chrome.tabs.query({ url: SARP_URL_PATTERN });
 }
 
+function mostrarNotificacaoDoSistema(quantidade, batchId) {
+  const notificationId = `monitor-sarp-novos-chamados-${batchId}`;
+  const mensagem = quantidade === 1
+    ? '1 chamado novo foi detectado. Clique para abrir a lista no SARP.'
+    : `${quantidade} chamados novos foram detectados. Clique para abrir a lista no SARP.`;
+
+  chrome.notifications.create(notificationId, {
+    type: 'basic',
+    iconUrl: chrome.runtime.getURL('icons/icon128.png'),
+    title: 'Monitor SARP',
+    message: mensagem,
+    priority: 2
+  }, () => {
+    if (chrome.runtime.lastError) {
+      console.warn(
+        '[Monitor SARP] Não foi possível exibir a notificação do sistema:',
+        chrome.runtime.lastError.message
+      );
+    }
+  });
+}
+
+async function abrirListaSarpDaNotificacao() {
+  const urlLista = `${SARP_ORIGIN}${CHAMADOS_LIST_PATH}`;
+
+  try {
+    const abasSarp = await buscarAbasSarp();
+    const aba = abasSarp.find((item) => item.id !== undefined && isUrlListaChamados(item.url))
+      || abasSarp.find((item) => item.id !== undefined);
+
+    if (aba?.id !== undefined) {
+      const atualizacao = { active: true };
+      if (!isUrlListaChamados(aba.url)) {
+        atualizacao.url = urlLista;
+      }
+      await chrome.tabs.update(aba.id, atualizacao);
+      if (aba.windowId !== undefined) {
+        await chrome.windows.update(aba.windowId, { focused: true });
+      }
+      return;
+    }
+
+    await chrome.tabs.create({ url: urlLista, active: true });
+  } catch (erro) {
+    console.warn('[Monitor SARP] Não foi possível abrir o SARP pela notificação:', erro);
+  }
+}
+
+chrome.notifications.onClicked.addListener((notificationId) => {
+  if (notificationId.startsWith('monitor-sarp-novos-chamados-')) {
+    abrirListaSarpDaNotificacao();
+  }
+});
+
 // Recarrega somente a listagem de chamados; telas de detalhe ficam intactas.
 async function recarregarAbasDaListaDeChamados(abasSarpPreConsultadas = null) {
   const abasSarp = abasSarpPreConsultadas || (await buscarAbasSarp());
@@ -652,6 +706,7 @@ async function notificarNovosChamados(
   // Os alertas abrangem as abas HTTP(S); o conteudo da mensagem contem apenas a quantidade.
   if (exibirAlerta && idsAlertadosNestaExecucao.length > 0) {
     const batchId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    mostrarNotificacaoDoSistema(idsAlertadosNestaExecucao.length, batchId);
     const abasHttp = await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] });
     enviarMensagemParaAbas(abasHttp, {
       action: 'NOVOS_CHAMADOS_DETECTADOS',
@@ -1141,6 +1196,7 @@ async function executarSimulacaoChamados({
 
   if (exibirAlertaNavegador) {
     const batchId = `sim-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    mostrarNotificacaoDoSistema(selecionados.length, batchId);
     const abasHttp = await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] });
     enviarMensagemParaAbas(abasHttp, {
       action: 'NOVOS_CHAMADOS_DETECTADOS',
