@@ -15,9 +15,19 @@
 
   // Aplica tema e skin salvos ao aviso atual e acompanha alterações feitas nas opções.
   function aplicarAparenciaNoCard(tema, skin) {
-    temaAtual = tema === 'light' ? 'light' : 'dark';
-    skinAtual = ['original', 'graphite', 'aurora', 'lavender'].includes(skin)
-      ? skin
+    const temaDaPagina = isSarpPage
+      ? document.documentElement.getAttribute('data-bs-theme')
+      : null;
+    temaAtual = (temaDaPagina === 'light' || temaDaPagina === 'dark')
+      ? temaDaPagina
+      : (tema === 'light' ? 'light' : 'dark');
+
+    const skinDaPagina = isSarpPage
+      ? document.documentElement.getAttribute('data-monitor-skin')
+      : null;
+    const skinEfetiva = skinDaPagina || skin;
+    skinAtual = ['original', 'graphite', 'aurora', 'lavender'].includes(skinEfetiva)
+      ? skinEfetiva
       : 'original';
     const aviso = document.getElementById('monitor-sarp-aviso-novos-chamados');
     if (aviso) {
@@ -37,6 +47,18 @@
       });
     }
   });
+
+  if (isSarpPage) {
+    const observadorAparencia = new MutationObserver(() => {
+      chrome.storage.sync.get(['extensionTheme', 'pageSkin'], (data) => {
+        aplicarAparenciaNoCard(data?.extensionTheme, data?.pageSkin);
+      });
+    });
+    observadorAparencia.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-bs-theme', 'data-monitor-skin']
+    });
+  }
 
   chrome.runtime.onMessage.addListener((request) => {
     if (
