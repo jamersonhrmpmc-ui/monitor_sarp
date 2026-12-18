@@ -19,6 +19,12 @@
 
 > **Importante:** Para Chrome e Edge, utilize o arquivo `manifest.json` destinado a esses navegadores.
 
+## 🎨 Personalização da interface
+
+No popup do Monitor SARP, o card **Modificação de interface** permite mostrar ou ocultar independentemente o menu superior compacto e o menu lateral expansível em todo o SARP. Também é possível mover o acesso ao perfil para o título principal da página; nessa opção, a barra superior do SARP é ocultada para liberar espaço e o menu do perfil continua disponível no novo local.
+
+As opções visuais são independentes do monitoramento e ficam salvas entre as sessões. Por padrão, os menus são exibidos e o perfil permanece na barra superior.
+
 ## 🔔 Avisos de novos chamados
 
 Quando o monitor detectar chamados novos, a extensão mostra um aviso azul no canto superior direito e adiciona ao título da aba a quantidade de chamados recebidos em qualquer site aberto no navegador. Fechar o aviso também limpa o contador do título naquela aba.

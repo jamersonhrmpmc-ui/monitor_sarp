@@ -12,6 +12,15 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnTheme = document.getElementById('btnTheme');
   const iconSun = document.getElementById('iconSun');
   const iconMoon = document.getElementById('iconMoon');
+  const interfaceToggles = [
+    { element: document.getElementById('toggleTopMenu'), key: 'uiShowTopMenu', defaultValue: true },
+    { element: document.getElementById('toggleSidebar'), key: 'uiShowSidebar', defaultValue: true },
+    {
+      element: document.getElementById('toggleIntegratedProfile'),
+      key: 'uiIntegrateUser',
+      defaultValue: false
+    }
+  ];
 
   const popupModal = document.getElementById('popupModal');
   const popupModalIcon = document.getElementById('popupModalIcon');
@@ -50,11 +59,18 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // Carrega as preferências persistidas para que o popup reflita o estado atual ao abrir.
-  chrome.storage.sync.get(['isActive', 'extensionTheme'], (data) => {
+  chrome.storage.sync.get([
+    'isActive',
+    'extensionTheme',
+    ...interfaceToggles.map(({ key }) => key)
+  ], (data) => {
     const isActive = data.isActive === true;
     toggleMonitoring.checked = isActive;
     updateStatusUI(isActive);
     aplicarTema(data.extensionTheme);
+    interfaceToggles.forEach(({ element, key, defaultValue }) => {
+      element.checked = typeof data[key] === 'boolean' ? data[key] : defaultValue;
+    });
   });
 
   // Mantém popup sincronizado caso estado ou tema mude externamente
@@ -70,6 +86,31 @@ document.addEventListener('DOMContentLoaded', () => {
     if (changes.extensionTheme) {
       aplicarTema(changes.extensionTheme.newValue);
     }
+
+    interfaceToggles.forEach(({ element, key, defaultValue }) => {
+      if (changes[key]) {
+        element.checked = typeof changes[key].newValue === 'boolean'
+          ? changes[key].newValue
+          : defaultValue;
+      }
+    });
+  });
+
+  interfaceToggles.forEach(({ element, key }) => {
+    element.addEventListener('change', () => {
+      const valorAnterior = !element.checked;
+      element.disabled = true;
+      chrome.storage.sync.set({ [key]: element.checked }, () => {
+        element.disabled = false;
+        if (chrome.runtime.lastError) {
+          console.error(
+            `[Monitor SARP] Não foi possível salvar a preferência ${key}:`,
+            chrome.runtime.lastError.message
+          );
+          element.checked = valorAnterior;
+        }
+      });
+    });
   });
 
   // Alternar tema da extensão (não altera tema do site SARP)

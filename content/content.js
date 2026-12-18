@@ -13,6 +13,8 @@ log('[Monitor SARP] Content script ativo na página:', window.location.href);
 const OFFLINE_ID = 'monitor-sarp-offline-overlay';
 const NTFY_MODAL_ID = 'monitor-sarp-ntfy-modal';
 let temaExtensaoAtual = 'dark';
+let observadorHUD = null;
+let monitorHUDAtivo = false;
 
 function aplicarTemaNosModais(tema) {
   temaExtensaoAtual = tema === 'light' ? 'light' : 'dark';
@@ -34,6 +36,192 @@ function isPaginaChamados() {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
   return path === '/ti/chamados';
 }
+
+const preferenciasInterface = {
+  uiShowTopMenu: true,
+  uiShowSidebar: true,
+  uiIntegrateUser: false
+};
+let perfilIntegrado = null;
+let observadorPerfil = null;
+
+function aplicarPreferenciasInterface() {
+  const html = document.documentElement;
+  html.dataset.monitorTopMenu = preferenciasInterface.uiShowTopMenu ? 'visible' : 'hidden';
+  html.dataset.monitorSidebar = preferenciasInterface.uiShowSidebar ? 'visible' : 'hidden';
+
+  if (preferenciasInterface.uiIntegrateUser && moverPerfilParaTitulo()) {
+    html.dataset.monitorIntegrateUser = 'true';
+    atualizarVisibilidadeNotificacoes(true);
+    return;
+  }
+
+  html.dataset.monitorIntegrateUser = 'false';
+  atualizarVisibilidadeNotificacoes(false);
+
+  if (preferenciasInterface.uiIntegrateUser) {
+    observarTituloParaPerfil();
+  } else {
+    restaurarPerfilNaBarraOriginal();
+    observadorPerfil?.disconnect();
+    observadorPerfil = null;
+  }
+}
+
+function atualizarVisibilidadeNotificacoes(ocultar) {
+  const badge = document.getElementById('notificationsCountBadge');
+  const itemNotificacoes = badge?.closest('li');
+  itemNotificacoes?.classList.toggle('monitor-sarp-notifications-hidden', ocultar);
+}
+
+function moverPerfilParaTitulo() {
+  if (!preferenciasInterface.uiIntegrateUser) {
+    return false;
+  }
+
+  if (perfilIntegrado) {
+    return true;
+  }
+
+  const menuUsuario = document.querySelector('.header-top .user-menu');
+  const itemPerfil = menuUsuario?.closest('li.nav-item.dropdown');
+  const listaOriginal = itemPerfil?.parentElement;
+
+  if (!itemPerfil || !listaOriginal) {
+    return false;
+  }
+
+  const titulo = encontrarTituloParaPerfil();
+  if (!titulo) {
+    return false;
+  }
+
+  const card = titulo.closest('.card');
+  const hospedeiroCriado = titulo.id === 'monitor-sarp-perfil-fallback';
+
+  const marcador = document.createComment('posição original do menu de perfil');
+  listaOriginal.insertBefore(marcador, itemPerfil);
+
+  const container = document.createElement('div');
+  container.className = 'monitor-sarp-profile-in-title';
+  container.setAttribute('aria-label', 'Menu do usuário');
+  titulo.appendChild(container);
+  titulo.classList.add('monitor-sarp-title-with-profile');
+  card?.classList.add('monitor-sarp-card-with-profile');
+  itemPerfil.classList.add('monitor-sarp-profile-item');
+  container.appendChild(itemPerfil);
+
+  perfilIntegrado = {
+    itemPerfil,
+    listaOriginal,
+    marcador,
+    container,
+    titulo,
+    card,
+    hospedeiroCriado
+  };
+  observadorPerfil?.disconnect();
+  observadorPerfil = null;
+  return true;
+}
+
+function encontrarTituloParaPerfil() {
+  const fallbackExistente = document.getElementById('monitor-sarp-perfil-fallback');
+  if (fallbackExistente) {
+    return fallbackExistente;
+  }
+
+  const tituloExistente = document.querySelector(
+    '#main-content .card > .bg-primary, ' +
+    '#main-content .page-heading > h1, ' +
+    '#main-content .page-heading > h2, ' +
+    '#main-content .page-heading > h3, ' +
+    '#main-content .page-heading > h4, ' +
+    '#main-content .page-heading > h5, ' +
+    '#main-content .page-heading > h6, ' +
+    '#main-content .page-title'
+  );
+  if (tituloExistente) {
+    return tituloExistente;
+  }
+
+  const conteudo = document.querySelector('#main-content') || document.querySelector('#main');
+  if (!conteudo) {
+    return null;
+  }
+
+  const fallback = document.createElement('div');
+  fallback.id = 'monitor-sarp-perfil-fallback';
+  conteudo.insertBefore(fallback, conteudo.firstChild);
+  return fallback;
+}
+
+function restaurarPerfilNaBarraOriginal() {
+  if (!perfilIntegrado) {
+    return;
+  }
+
+  const {
+    itemPerfil,
+    listaOriginal,
+    marcador,
+    container,
+    titulo,
+    card,
+    hospedeiroCriado
+  } = perfilIntegrado;
+  if (marcador.parentNode) {
+    marcador.parentNode.insertBefore(itemPerfil, marcador);
+    marcador.remove();
+  } else {
+    listaOriginal.appendChild(itemPerfil);
+  }
+
+  itemPerfil.classList.remove('monitor-sarp-profile-item');
+  container.remove();
+  titulo.classList.remove('monitor-sarp-title-with-profile');
+  card?.classList.remove('monitor-sarp-card-with-profile');
+  if (hospedeiroCriado) {
+    titulo.remove();
+  }
+  perfilIntegrado = null;
+}
+
+function observarTituloParaPerfil() {
+  if (observadorPerfil || !document.body) {
+    return;
+  }
+
+  observadorPerfil = new MutationObserver(() => {
+    if (moverPerfilParaTitulo()) {
+      document.documentElement.dataset.monitorIntegrateUser = 'true';
+      atualizarVisibilidadeNotificacoes(true);
+      observadorPerfil?.disconnect();
+      observadorPerfil = null;
+    }
+  });
+  observadorPerfil.observe(document.body, { childList: true, subtree: true });
+}
+
+chrome.storage.sync.get(
+  ['uiShowTopMenu', 'uiShowSidebar', 'uiIntegrateUser'],
+  (data) => {
+    if (chrome.runtime.lastError) {
+      console.warn(
+        '[Monitor SARP] Não foi possível carregar as preferências de interface:',
+        chrome.runtime.lastError.message
+      );
+      return;
+    }
+
+    Object.keys(preferenciasInterface).forEach((key) => {
+      if (typeof data[key] === 'boolean') {
+        preferenciasInterface[key] = data[key];
+      }
+    });
+    aplicarPreferenciasInterface();
+  }
+);
 
 function escapeHtml(valor) {
   return String(valor ?? '')
@@ -158,27 +346,82 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
 // INJETA HUD PEQUENO "MONITOR SARP ATIVO"
 function injectMonitorHUD() {
-  if (document.getElementById('monitor-sarp-hud') || !document.body) {
+  monitorHUDAtivo = true;
+  atualizarEtiquetaMonitorAtivo();
+
+  if (!isPaginaChamados()) {
     return;
   }
 
-  const hud = document.createElement('div');
+  if (document.getElementById('monitor-sarp-hud') || observadorHUD || !document.body) {
+    return;
+  }
+
+  const hud = document.createElement('span');
   hud.id = 'monitor-sarp-hud';
+  hud.setAttribute('role', 'status');
+  hud.setAttribute('aria-label', 'Monitor SARP ativo');
+  hud.title = 'Monitor SARP ativo';
   hud.innerHTML = `
-    <div class="monitor-hud-content">
-      <span class="monitor-pulse"></span>
-      <span class="monitor-text">
-        <b>Monitor SARP Ativo</b>
-      </span>
-    </div>
+    <svg viewBox="0 0 42 20" aria-hidden="true" focusable="false">
+      <path d="M1 10h9l3-1 3-6 4 14 4-10 3 3h14"></path>
+    </svg>
   `;
 
-  document.body.appendChild(hud);
+  const alvoInicial = encontrarLocalHUD();
+  if (alvoInicial) {
+    posicionarMonitorHUD(hud, alvoInicial);
+    return;
+  }
+
+  observadorHUD = new MutationObserver(() => {
+    const alvo = encontrarLocalHUD();
+    if (alvo) {
+      posicionarMonitorHUD(hud, alvo);
+      observadorHUD?.disconnect();
+      observadorHUD = null;
+    }
+  });
+  observadorHUD.observe(document.body, { childList: true, subtree: true });
+}
+
+function encontrarLocalHUD() {
+  const titulo = document.querySelector('#main-content .card > .bg-primary');
+  return titulo ? { elemento: titulo, titulo: true } : null;
+}
+
+function posicionarMonitorHUD(hud, alvo) {
+  if (alvo.titulo) {
+    const heading = alvo.elemento.matches('h1, h2, h3, h4, h5, h6')
+      ? alvo.elemento
+      : alvo.elemento.querySelector('h1, h2, h3, h4, h5, h6');
+    if (heading) {
+      const tituloTexto = heading.querySelector('strong');
+      if (tituloTexto) {
+        tituloTexto.insertAdjacentElement('afterend', hud);
+      } else {
+        heading.appendChild(hud);
+      }
+      return;
+    }
+  }
+  alvo.elemento.appendChild(hud);
 }
 
 // REMOVE HUD
 function removeMonitorHUD() {
+  monitorHUDAtivo = false;
+  atualizarEtiquetaMonitorAtivo();
+  observadorHUD?.disconnect();
+  observadorHUD = null;
   document.getElementById('monitor-sarp-hud')?.remove();
+}
+
+function atualizarEtiquetaMonitorAtivo() {
+  const etiqueta = document.getElementById('monitor-sarp-status-label');
+  if (etiqueta) {
+    etiqueta.hidden = !monitorHUDAtivo;
+  }
 }
 
 // PERSONALIZAÇÃO DA PÁGINA DE CHAMADOS (com retry caso DataTables monte após o load)
@@ -411,6 +654,17 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     aplicarTemaNosModais(changes.extensionTheme.newValue);
   }
 
+  let preferenciasAlteradas = false;
+  for (const chave of Object.keys(preferenciasInterface)) {
+    if (changes[chave] && typeof changes[chave].newValue === 'boolean') {
+      preferenciasInterface[chave] = changes[chave].newValue;
+      preferenciasAlteradas = true;
+    }
+  }
+  if (preferenciasAlteradas) {
+    aplicarPreferenciasInterface();
+  }
+
   if (!isPaginaChamados()) {
     return;
   }
@@ -572,10 +826,15 @@ function mostrarModalTesteNtfy({
     }
 
     const menu = criarMenu(menus);
+    const faixaUnidade = criarFaixaUnidade(sidebar);
+    if (faixaUnidade) {
+      ancora.parentNode.insertBefore(faixaUnidade, ancora);
+    }
     ancora.parentNode.insertBefore(menu, ancora);
+    observarInformacoesUnidade(sidebar, menu);
 
     configurarFechamentoMenus();
-    configurarTema(menu);
+    configurarTema(faixaUnidade || menu);
 
     log(
       '[Monitor SARP] Menu superior criado acima de:',
@@ -583,6 +842,92 @@ function mostrarModalTesteNtfy({
     );
 
     return true;
+  }
+
+  function criarFaixaUnidade(sidebar) {
+    const informacoes = Array.from(sidebar.querySelectorAll('.sidebar-header .logo p'))
+      .map((paragrafo) => paragrafo.textContent.trim().toLocaleUpperCase('pt-BR'))
+      .filter(Boolean);
+
+    const logoOriginal = sidebar.querySelector('.sidebar-header .logo img');
+    const faixa = document.createElement('div');
+    faixa.id = 'monitor-sarp-unidade';
+    faixa.setAttribute('aria-label', 'Unidade, coordenação e setor');
+    const grupoInfo = document.createElement('div');
+    grupoInfo.className = 'monitor-sarp-unidade-info';
+
+    if (logoOriginal) {
+      const logo = document.createElement('img');
+      logo.src = logoOriginal.src;
+      logo.alt = 'SARP';
+      grupoInfo.appendChild(logo);
+    }
+
+    informacoes.forEach((texto) => {
+      const item = document.createElement('span');
+      item.textContent = texto;
+      grupoInfo.appendChild(item);
+    });
+    faixa.appendChild(grupoInfo);
+
+    const status = document.createElement('span');
+    status.id = 'monitor-sarp-status-label';
+    status.className = 'monitor-sarp-status-label';
+    status.hidden = !monitorHUDAtivo;
+    status.innerHTML = `
+      <i class="bi bi-activity" aria-hidden="true"></i>
+      <strong>Monitor Ativo</strong>
+    `;
+    faixa.appendChild(status);
+
+    const controleTema = document.createElement('div');
+    controleTema.className = 'monitor-sarp-theme-control';
+    const rotuloTema = document.createElement('span');
+    rotuloTema.textContent = 'Tema';
+    controleTema.appendChild(rotuloTema);
+
+    const botaoTema = document.createElement('button');
+    botaoTema.type = 'button';
+    botaoTema.className = 'monitor-sarp-theme-toggle';
+    botaoTema.title = 'Alternar tema';
+    botaoTema.setAttribute('aria-label', 'Alternar tema claro e escuro');
+    botaoTema.innerHTML = '<i class="bi bi-moon-stars-fill" aria-hidden="true"></i>';
+    controleTema.appendChild(botaoTema);
+    faixa.appendChild(controleTema);
+
+    return faixa;
+  }
+
+  function observarInformacoesUnidade(sidebar, menu) {
+    const cabecalho = sidebar.querySelector('.sidebar-header');
+    if (!cabecalho) {
+      return;
+    }
+
+    const observer = new MutationObserver(() => {
+      const faixaAtual = document.getElementById('monitor-sarp-unidade');
+      const novaFaixa = criarFaixaUnidade(sidebar);
+      const controleTema = faixaAtual?.querySelector('.monitor-sarp-theme-control');
+      if (controleTema) {
+        novaFaixa.appendChild(controleTema);
+      }
+
+      if (!novaFaixa) {
+        faixaAtual?.remove();
+      } else if (!faixaAtual) {
+        menu.parentNode.insertBefore(novaFaixa, menu);
+      } else if (!faixaAtual.isEqualNode(novaFaixa)) {
+        faixaAtual.replaceWith(novaFaixa);
+      }
+    });
+
+    observer.observe(cabecalho, {
+      attributes: true,
+      attributeFilter: ['src'],
+      characterData: true,
+      childList: true,
+      subtree: true
+    });
   }
 
   function encontrarCabecalhoPagina() {
@@ -598,7 +943,12 @@ function mostrarModalTesteNtfy({
       }
     }
 
-    return null;
+    return document.querySelector(
+      '#main-content .page-heading, ' +
+      '#main-content .page-title, ' +
+      '#main-content, ' +
+      '#main'
+    );
   }
 
   function lerSidebar(sidebar) {
@@ -683,23 +1033,6 @@ function mostrarModalTesteNtfy({
         criarGrupo(inner, item);
       }
     });
-
-    const espaco = document.createElement('div');
-    espaco.className = 'monitor-sarp-menu-espaco';
-    inner.appendChild(espaco);
-
-    const tema = document.createElement('button');
-    tema.type = 'button';
-    tema.className = 'monitor-sarp-theme-toggle';
-    tema.title = 'Alternar tema';
-    tema.innerHTML = `
-      <span class="monitor-sarp-theme-track">
-        <span class="monitor-sarp-theme-thumb">
-          <i class="bi bi-moon-stars-fill"></i>
-        </span>
-      </span>
-    `;
-    inner.appendChild(tema);
 
     return nav;
   }
@@ -797,8 +1130,8 @@ function mostrarModalTesteNtfy({
     });
   }
 
-  function configurarTema(menu) {
-    const botao = menu.querySelector('.monitor-sarp-theme-toggle');
+  function configurarTema(container) {
+    const botao = container.querySelector('.monitor-sarp-theme-toggle');
     if (!botao) {
       console.warn('[Monitor SARP] Botão de tema não encontrado.');
       return;
@@ -832,10 +1165,8 @@ function mostrarModalTesteNtfy({
 
   function atualizarIconeTema(botao) {
     const tema = document.documentElement.getAttribute('data-bs-theme');
-    const thumb = botao.querySelector('.monitor-sarp-theme-thumb');
-    const icone = thumb?.querySelector('i');
-
-    if (!thumb || !icone) {
+    const icone = botao.querySelector('i');
+    if (!icone) {
       return;
     }
 
@@ -843,10 +1174,12 @@ function mostrarModalTesteNtfy({
       botao.classList.add('dark');
       icone.className = 'bi bi-sun-fill';
       botao.title = 'Mudar para tema claro';
+      botao.setAttribute('aria-label', 'Mudar para tema claro');
     } else {
       botao.classList.remove('dark');
       icone.className = 'bi bi-moon-stars-fill';
       botao.title = 'Mudar para tema escuro';
+      botao.setAttribute('aria-label', 'Mudar para tema escuro');
     }
   }
 
