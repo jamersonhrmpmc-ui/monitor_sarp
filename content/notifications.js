@@ -10,24 +10,31 @@
   let chamadosNaoLidos = 0;
   let tituloOriginal = document.title;
   let temaAtual = 'dark';
+  let skinAtual = 'original';
   const batchesProcessados = new Set();
 
-  // Aplica o tema salvo ao aviso atual e acompanha alterações feitas nas opções.
-  function aplicarTemaNoCard(tema) {
+  // Aplica tema e skin salvos ao aviso atual e acompanha alterações feitas nas opções.
+  function aplicarAparenciaNoCard(tema, skin) {
     temaAtual = tema === 'light' ? 'light' : 'dark';
+    skinAtual = ['original', 'graphite', 'aurora', 'lavender'].includes(skin)
+      ? skin
+      : 'original';
     const aviso = document.getElementById('monitor-sarp-aviso-novos-chamados');
     if (aviso) {
       aviso.setAttribute('data-monitor-theme', temaAtual);
+      aviso.setAttribute('data-monitor-skin', skinAtual);
     }
   }
 
-  chrome.storage.sync.get(['extensionTheme'], (data) => {
-    aplicarTemaNoCard(data?.extensionTheme);
+  chrome.storage.sync.get(['extensionTheme', 'pageSkin'], (data) => {
+    aplicarAparenciaNoCard(data?.extensionTheme, data?.pageSkin);
   });
 
   chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName === 'sync' && changes.extensionTheme) {
-      aplicarTemaNoCard(changes.extensionTheme.newValue);
+    if (areaName === 'sync' && (changes.extensionTheme || changes.pageSkin)) {
+      chrome.storage.sync.get(['extensionTheme', 'pageSkin'], (data) => {
+        aplicarAparenciaNoCard(data?.extensionTheme, data?.pageSkin);
+      });
     }
   });
 
@@ -71,6 +78,7 @@
       aviso = document.createElement('div');
       aviso.id = 'monitor-sarp-aviso-novos-chamados';
       aviso.setAttribute('data-monitor-theme', temaAtual);
+      aviso.setAttribute('data-monitor-skin', skinAtual);
       aviso.setAttribute('role', 'status');
       aviso.setAttribute('aria-live', 'polite');
 
@@ -100,6 +108,7 @@
       document.body.appendChild(aviso);
     } else {
       aviso.setAttribute('data-monitor-theme', temaAtual);
+      aviso.setAttribute('data-monitor-skin', skinAtual);
     }
 
     const mensagem = document.getElementById('monitor-sarp-aviso-mensagem');
