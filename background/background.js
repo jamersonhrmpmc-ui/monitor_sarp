@@ -612,7 +612,11 @@ function extrairDadosChamado(c) {
     servicoId: c?.servico_id ?? null,
     servico: c?.servico?.name ?? null,
     tipoSolicitacao: c?.servico?.tipo_solicitacao ?? null,
-    tag_identificador: c?.servico?.categoria?.instancia?.name ?? null,
+    tag_identificador:
+      c?.servico?.categoria?.instancia?.name ??
+      c?.tipo?.name ??
+      c?.servico?.categoria?.name ??
+      null,
     categoriaId: c?.servico?.categoria_id ?? null,
     categoria: c?.servico?.categoria?.name ?? null,
     instanciaId: c?.servico?.categoria?.instancia_id ?? null,
@@ -623,7 +627,8 @@ function extrairDadosChamado(c) {
     setorSigla: c?.local?.setor?.sigla ?? null,
     setor: c?.local?.setor?.name ?? null,
     prioridadeId: c?.sla?.prioridade_id ?? null,
-    prioridade: c?.sla?.prioridade?.name ?? null
+    prioridade: c?.sla?.prioridade?.name ?? null,
+    descricao: c?.descricao ?? null
   };
 }
 
@@ -650,14 +655,9 @@ async function notificarNovosChamados(
     console.warn('[Monitor SARP] URL do ntfy não configurada ou inválida.');
   }
 
-  // Busca dados dos solicitantes em paralelo para reduzir latencia do lote.
+  // Busca dados completos do chamado/solicitante em paralelo para reduzir latência do lote.
   const detalhesSolicitantes = await Promise.all(
-    chamados.map((chamado) => {
-      const isSuporte = String(chamado.tag_identificador || '')
-        .toUpperCase()
-        .includes('SUPORTE');
-      return buscarDadosSolicitante(chamado.id, isSuporte);
-    })
+    chamados.map((chamado) => buscarDadosSolicitante(chamado.id))
   );
 
   const loteParaSalvar = [];
@@ -767,8 +767,142 @@ function decodificarEntidadesHtml(texto) {
     .replace(/&#0*39;/gi, "'");
 }
 
+function limparTextoHtml(htmlFragment) {
+  return decodificarEntidadesHtml(
+    String(htmlFragment || '')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/p>\s*<p[^>]*>/gi, '\n')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/[^\S\n]+/g, ' ')
+      .replace(/\s*\n\s*/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+  );
+}
+
+function normalizarChaveCampo(label) {
+  return String(label || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+function valorSignificativo(valor) {
+  const txt = String(valor || '').trim();
+  if (!txt) return null;
+  const upper = txt.toUpperCase();
+  if (upper === 'N/A' || upper === '-' || upper === 'NA') return null;
+  return txt;
+}
+
+// Extrai os campos estruturados da página show/{id} sem depender do tipo de chamado.
+function extrairDetalhesShowHtml(html) {
+  const vazio = {
+    nome: null,
+    telefone: null,
+    descricaoReal: null,
+    andar: null,
+    sistema: null,
+    equipamento: null,
+    usuarioAlvo: null,
+    setorFallback: null,
+    servicoFallback: null
+  };
+
+  if (!html || typeof html !== 'string') {
+    return vazio;
+  }
+
+  // Isola o cartão principal do chamado para evitar capturar rótulos de modais secundários.
+  const corteParecer = html.search(/Parecer\s+t[eé]cnico/i);
+  const trechoPrincipal = corteParecer > 0 ? html.slice(0, corteParecer) : html;
+
+  let nome = null;
+  const solicitanteBloco = trechoPrincipal.match(
+    /<small[^>]*>\s*Solicitante:\s*<\/small>([\s\S]{0,2500}?)(?=<\/div>\s*<(?:div|hr)|<div[^>]*class="[^"]*\bcol-)/i
+  );
+  if (solicitanteBloco) {
+    const linkMatch = solicitanteBloco[1].match(
+      /<a\b(?:[^>"']|"[^"]*"|'[^']*')*>([\s\S]*?)<\/a>/i
+    );
+    const spanMatch = !linkMatch
+      ? solicitanteBloco[1].match(/<(?:span|p)[^>]*>([\s\S]*?)<\/(?:span|p)>/i)
+      : null;
+    const bruto = limparTextoHtml((linkMatch || spanMatch || [])[1] || '');
+    nome = valorSignificativo(bruto);
+  }
+
+  // Lê pares <small>Rótulo:</small> + conteúdo dentro de cada coluna sem vazar para a próxima coluna.
+  const campos = new Map();
+  const colRegex = /<div[^>]*class="[^"]*\bcol-[^"]*"[^>]*>([\s\S]*?)(?=<div[^>]*class="[^"]*\bcol-|<!--\s*Data cadastro|<hr\b|$)/gi;
+  let matchCol;
+  while ((matchCol = colRegex.exec(trechoPrincipal)) !== null) {
+    const bloco = matchCol[1];
+    const smallMatch = bloco.match(/<small[^>]*>([\s\S]*?)<\/small>([\s\S]*)/i);
+    if (!smallMatch) continue;
+
+    const chave = normalizarChaveCampo(limparTextoHtml(smallMatch[1]));
+    if (!chave || campos.has(chave)) continue;
+
+    // Remove botões/ícones auxiliares internos antes de extrair o texto do campo.
+    const corpoLimpo = smallMatch[2].replace(/<button[\s\S]*?<\/button>/gi, '');
+    const valor = valorSignificativo(limparTextoHtml(corpoLimpo));
+    if (valor) {
+      campos.set(chave, valor);
+    }
+  }
+
+  const telefone = campos.get('telefone') || null;
+  const setorFallback = campos.get('setor_de_origem') || null;
+  const servicoFallback = campos.get('tipo_do_chamado') || null;
+
+  const descricaoReal =
+    campos.get('descricao') ||
+    campos.get('solicitacao_do_usuario') ||
+    campos.get('justificativa_escalonamento') ||
+    campos.get('justificativa') ||
+    campos.get('observacao') ||
+    campos.get('detalhes') ||
+    null;
+
+  const andar = campos.get('andar') || null;
+  const sistema = campos.get('sistema') || null;
+
+  const partesEquipamento = [
+    campos.get('periferico') || campos.get('tipo_id') || campos.get('equipamento'),
+    campos.get('marca'),
+    campos.get('modelo'),
+    campos.get('tombo') ? `Tombo ${campos.get('tombo')}` : null
+  ].filter(Boolean);
+  const equipamento = partesEquipamento.length > 0 ? partesEquipamento.join(' • ') : null;
+
+  const nomeUsuario = campos.get('nome_usuario');
+  const matricula = campos.get('matricula');
+  const usuarioAlvo = nomeUsuario
+    ? matricula
+      ? `${nomeUsuario} (Mat. ${matricula})`
+      : nomeUsuario
+    : matricula
+      ? `Mat. ${matricula}`
+      : null;
+
+  return {
+    nome,
+    telefone,
+    descricaoReal,
+    andar,
+    sistema,
+    equipamento,
+    usuarioAlvo,
+    setorFallback,
+    servicoFallback
+  };
+}
+
 // Extrai os campos usados na notificacao do HTML de show/{id}; falhas nao cancelam o lote.
-async function buscarDadosSolicitante(chamadoId, isSuporte = false) {
+async function buscarDadosSolicitante(chamadoId) {
   try {
     const url = `${SARP_ORIGIN}/ti/chamados/show/${chamadoId}`;
 
@@ -784,65 +918,17 @@ async function buscarDadosSolicitante(chamadoId, isSuporte = false) {
 
     if (!response.ok) {
       log(`[Monitor SARP] Erro ao buscar show/${chamadoId}: HTTP ${response.status}`);
-      return { nome: null, telefone: null, descricaoReal: null };
+      return extrairDetalhesShowHtml('');
     }
 
     const html = await response.text();
+    const dados = extrairDetalhesShowHtml(html);
 
-    let nome = null;
-    const nomeMatch =
-      html.match(
-        /<small[^>]*>\s*Solicitante:\s*<\/small>[\s\S]{0,1000}?<a[^>]*>([\s\S]*?)<\/a>/i
-      ) ||
-      html.match(
-        /<small[^>]*>\s*Solicitante:\s*<\/small>[\s\S]{0,500}?<span[^>]*>([\s\S]*?)<\/span>/i
-      );
-
-    if (nomeMatch) {
-      let bruto = nomeMatch[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-      if (bruto.includes("'>")) {
-        bruto = bruto.split("'>").pop().trim();
-      }
-      nome = decodificarEntidadesHtml(bruto);
-    }
-
-    let telefone = null;
-    const telefoneMatch = html.match(
-      /<small[^>]*>\s*Telefone:\s*<\/small>[\s\S]{0,250}?<span[^>]*>\s*([^<]+?)\s*<\/span>/i
-    );
-
-    if (telefoneMatch) {
-      telefone = decodificarEntidadesHtml(telefoneMatch[1].replace(/\s+/g, ' ').trim());
-    }
-
-    let descricaoReal = null;
-    if (isSuporte) {
-      const descricaoMatch = html.match(
-        /<small[^>]*>\s*Descri(?:c|ç)(?:a|ã)o:\s*<\/small>[\s\S]{0,500}?<span[^>]*>([\s\S]*?)<\/span>/i
-      );
-
-      if (descricaoMatch) {
-        descricaoReal = decodificarEntidadesHtml(
-          descricaoMatch[1]
-            .replace(/<br\s*\/?>/gi, '\n')
-            .replace(/<[^>]+>/g, '')
-            .replace(/[^\S\n]+/g, ' ')
-            .replace(/\n{3,}/g, '\n\n')
-            .trim()
-        );
-      }
-    }
-
-    log(`[Monitor SARP] Dados solicitante (${chamadoId}):`, { nome, telefone, descricaoReal });
-
-    return {
-      nome: nome || null,
-      telefone: telefone || null,
-      descricaoReal: descricaoReal || null
-    };
+    log(`[Monitor SARP] Dados solicitante (${chamadoId}):`, dados);
+    return dados;
   } catch (erro) {
     console.warn(`[Monitor SARP] Erro ao buscar dados do solicitante ${chamadoId}:`, erro);
-    return { nome: null, telefone: null, descricaoReal: null };
+    return extrairDetalhesShowHtml('');
   }
 }
 

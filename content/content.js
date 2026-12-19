@@ -43,16 +43,103 @@ chrome.storage.sync.get(['tableFilterStyle', 'pageSkin'], (data) => {
   aplicarSkinPagina(data?.pageSkin);
 });
 
+const SKINS_DISPONIVEIS = ['original', 'graphite', 'aurora', 'lavender', 'obsidian', 'emerald', 'amber', 'medieval', 'futuristic', 'winxp', 'christmas', 'nature'];
+const isPainelKiosk = window.location.pathname.startsWith('/ti/chamados/painel');
+
 function isPaginaChamados() {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
   return path === '/ti/chamados';
 }
 
-document.documentElement.dataset.monitorSkinEnabled = 'true';
+document.documentElement.dataset.monitorSkinEnabled = isPainelKiosk ? 'false' : 'true';
 document.documentElement.dataset.monitorSkin = 'original';
 
 if (isPaginaChamados()) {
   document.documentElement.dataset.monitorPage = 'chamados';
+}
+
+function aplicarVariaveisNatal() {
+  if (isPainelKiosk || !chrome?.runtime?.getURL) {
+    return;
+  }
+
+  const base = chrome.runtime.getURL('assets/christmas');
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty('--monitor-xmas-tree-url', `url("${base}/christmas-tree.png")`);
+  rootStyle.setProperty('--monitor-xmas-hat-url', `url("${base}/santa-hat.png")`);
+  rootStyle.setProperty('--monitor-xmas-snowman-url', `url("${base}/snowman.png")`);
+  rootStyle.setProperty('--monitor-xmas-gifts-url', `url("${base}/gifts.png")`);
+  rootStyle.setProperty('--monitor-xmas-bells-url', `url("${base}/jingle-bells.png")`);
+  rootStyle.setProperty('--monitor-xmas-garland-url', `url("${base}/pine-garland.png")`);
+}
+
+aplicarVariaveisNatal();
+document.addEventListener('DOMContentLoaded', sincronizarEnfeitesNatalDOM, { once: true });
+window.addEventListener('load', sincronizarEnfeitesNatalDOM, { once: true });
+
+function removerEnfeitesNatalDOM() {
+  document.getElementById('monitor-sarp-xmas-lights')?.remove();
+  document.getElementById('monitor-sarp-boas-festas')?.remove();
+  document.getElementById('monitor-sarp-xmas-footer-left')?.remove();
+  document.getElementById('monitor-sarp-xmas-footer-right')?.remove();
+  document.querySelector('footer.card')?.classList.remove('monitor-sarp-xmas-footer');
+}
+
+function sincronizarEnfeitesNatalDOM() {
+  if (isPainelKiosk || !document.body) {
+    return;
+  }
+
+  if (skinPagina !== 'christmas') {
+    removerEnfeitesNatalDOM();
+    return;
+  }
+
+  const base = chrome.runtime.getURL('assets/christmas');
+
+  if (!document.getElementById('monitor-sarp-xmas-lights')) {
+    const lights = document.createElement('div');
+    lights.id = 'monitor-sarp-xmas-lights';
+    lights.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(lights);
+  }
+
+  const burgerBtn = document.querySelector('.header-top .burger-btn');
+  if (burgerBtn && !document.getElementById('monitor-sarp-boas-festas')) {
+    const boasFestas = document.createElement('span');
+    boasFestas.id = 'monitor-sarp-boas-festas';
+    boasFestas.className = 'monitor-sarp-boas-festas';
+    boasFestas.innerHTML = '<i class="bi bi-star-fill" aria-hidden="true"></i><span>Boas Festas!</span>';
+    burgerBtn.insertAdjacentElement('afterend', boasFestas);
+  }
+
+  const footer = document.querySelector('#main-content footer.card, #main footer.card');
+  const footerWrap = footer?.querySelector('.d-flex');
+  if (footer && footerWrap) {
+    footer.classList.add('monitor-sarp-xmas-footer');
+    if (!document.getElementById('monitor-sarp-xmas-footer-left')) {
+      const leftDecor = document.createElement('div');
+      leftDecor.id = 'monitor-sarp-xmas-footer-left';
+      leftDecor.className = 'monitor-sarp-xmas-footer-left';
+      leftDecor.innerHTML = `
+        <img src="${base}/snowman.png" alt="" aria-hidden="true" class="monitor-sarp-xmas-snowman">
+        <span class="monitor-sarp-xmas-greeting">Feliz Natal e Próspero Ano Novo!</span>
+      `;
+      footerWrap.insertAdjacentElement('afterbegin', leftDecor);
+    }
+
+    if (!document.getElementById('monitor-sarp-xmas-footer-right')) {
+      const rightDecor = document.createElement('div');
+      rightDecor.id = 'monitor-sarp-xmas-footer-right';
+      rightDecor.className = 'monitor-sarp-xmas-footer-right';
+      rightDecor.setAttribute('aria-hidden', 'true');
+      rightDecor.innerHTML = `
+        <img src="${base}/christmas-tree.png" alt="" class="monitor-sarp-xmas-footer-tree">
+        <img src="${base}/gifts.png" alt="" class="monitor-sarp-xmas-gifts">
+      `;
+      footerWrap.appendChild(rightDecor);
+    }
+  }
 }
 
 function aplicarEstiloFiltroTabela(estilo = estiloFiltroTabela) {
@@ -70,17 +157,15 @@ function aplicarEstiloFiltroTabela(estilo = estiloFiltroTabela) {
 }
 
 function aplicarSkinPagina(skin = skinPagina) {
-  skinPagina = ['original', 'graphite', 'aurora', 'lavender'].includes(skin)
-    ? skin
-    : 'original';
+  skinPagina = SKINS_DISPONIVEIS.includes(skin) ? skin : 'original';
   document.documentElement.dataset.monitorSkin = skinPagina;
   aplicarIconesContadores(skinPagina);
+  sincronizarEnfeitesNatalDOM();
 }
 
 function aplicarIconesContadores(skin = skinPagina) {
   document.querySelectorAll('.monitor-sarp-contador-icone > i[data-icon-original]').forEach((icone) => {
-    const skins = ['original', 'graphite', 'aurora', 'lavender'];
-    const classes = skins
+    const classes = SKINS_DISPONIVEIS
       .map((nomeSkin) => icone.getAttribute(`data-icon-${nomeSkin}`))
       .filter(Boolean);
     const classeAtiva = icone.getAttribute(`data-icon-${skin}`)
@@ -689,6 +774,10 @@ async function atualizarContadoresPagina() {
           <div class="monitor-sarp-info-titulo">
             <i class="bi bi-activity"></i>
             <span>Últimas notificações</span>
+            <span id="monitor-sarp-status-label" class="monitor-sarp-status-label" role="status" aria-label="Monitor Ativo" hidden>
+              <i class="bi bi-activity" aria-hidden="true"></i>
+              <strong>Monitor Ativo</strong>
+            </span>
           </div>
           <div class="monitor-sarp-info-conteudo"></div>
         </div>
@@ -696,7 +785,7 @@ async function atualizarContadoresPagina() {
         <div class="monitor-sarp-contadores">
           <div class="monitor-sarp-contador">
             <div class="monitor-sarp-contador-icone aberto">
-              <i class="bi bi-ticket-perforated" data-icon-original="bi-ticket-perforated" data-icon-graphite="bi-folder2-open" data-icon-aurora="bi-folder2-open" data-icon-lavender="bi-folder2-open"></i>
+              <i class="bi bi-ticket-perforated" data-icon-original="bi-ticket-perforated" data-icon-graphite="bi-folder2-open" data-icon-aurora="bi-folder2-open" data-icon-lavender="bi-folder2-open" data-icon-obsidian="bi-inbox-fill" data-icon-emerald="bi-inbox-fill" data-icon-amber="bi-inbox-fill" data-icon-medieval="bi-shield-shaded" data-icon-futuristic="bi-radar" data-icon-winxp="bi-folder2-open" data-icon-christmas="bi-gift-fill" data-icon-nature="bi-tree-fill"></i>
             </div>
             <div class="monitor-sarp-contador-info">
               <span>Abertos</span>
@@ -706,7 +795,7 @@ async function atualizarContadoresPagina() {
 
           <div class="monitor-sarp-contador">
             <div class="monitor-sarp-contador-icone atendimento">
-              <i class="bi bi-headset" data-icon-original="bi-headset" data-icon-graphite="bi-tools" data-icon-aurora="bi-tools" data-icon-lavender="bi-tools"></i>
+              <i class="bi bi-headset" data-icon-original="bi-headset" data-icon-graphite="bi-tools" data-icon-aurora="bi-tools" data-icon-lavender="bi-tools" data-icon-obsidian="bi-cpu-fill" data-icon-emerald="bi-wrench-adjustable" data-icon-amber="bi-lightning-charge-fill" data-icon-medieval="bi-fire" data-icon-futuristic="bi-cpu-fill" data-icon-winxp="bi-pc-display" data-icon-christmas="bi-snow2" data-icon-nature="bi-water"></i>
             </div>
             <div class="monitor-sarp-contador-info">
               <span>Em Atendimento</span>
@@ -716,7 +805,7 @@ async function atualizarContadoresPagina() {
 
           <div class="monitor-sarp-contador">
             <div class="monitor-sarp-contador-icone pendente">
-              <i class="bi bi-ticket" data-icon-original="bi-ticket" data-icon-graphite="bi-hourglass-bottom" data-icon-aurora="bi-hourglass-bottom" data-icon-lavender="bi-hourglass-bottom"></i>
+              <i class="bi bi-ticket" data-icon-original="bi-ticket" data-icon-graphite="bi-hourglass-bottom" data-icon-aurora="bi-hourglass-bottom" data-icon-lavender="bi-hourglass-bottom" data-icon-obsidian="bi-clock-history" data-icon-emerald="bi-pause-circle-fill" data-icon-amber="bi-hourglass-split" data-icon-medieval="bi-hourglass-split" data-icon-futuristic="bi-lightning-charge-fill" data-icon-winxp="bi-hourglass-split" data-icon-christmas="bi-bell-fill" data-icon-nature="bi-cloud-sun-fill"></i>
             </div>
             <div class="monitor-sarp-contador-info">
               <span>Pendentes</span>
@@ -726,7 +815,7 @@ async function atualizarContadoresPagina() {
 
           <div class="monitor-sarp-contador">
             <div class="monitor-sarp-contador-icone fechado">
-              <i class="bi bi-ticket-detailed" data-icon-original="bi-ticket-detailed" data-icon-graphite="bi-check2-circle" data-icon-aurora="bi-check2-circle" data-icon-lavender="bi-check2-circle"></i>
+              <i class="bi bi-ticket-detailed" data-icon-original="bi-ticket-detailed" data-icon-graphite="bi-check2-circle" data-icon-aurora="bi-check2-circle" data-icon-lavender="bi-check2-circle" data-icon-obsidian="bi-patch-check-fill" data-icon-emerald="bi-shield-check" data-icon-amber="bi-check-circle-fill" data-icon-medieval="bi-award-fill" data-icon-futuristic="bi-check2-all" data-icon-winxp="bi-check-square-fill" data-icon-christmas="bi-star-fill" data-icon-nature="bi-flower1"></i>
             </div>
             <div class="monitor-sarp-contador-info">
               <span>Fechados</span>
@@ -745,6 +834,7 @@ async function atualizarContadoresPagina() {
     }
 
     aplicarIconesContadores(skinPagina);
+    atualizarEtiquetaMonitorAtivo();
 
     const mapaValores = {
       'monitor-sarp-abertos': nAbertos,
@@ -1018,6 +1108,7 @@ function mostrarModalTesteNtfy({
 
     configurarFechamentoMenus();
     configurarTema(faixaUnidade || menu);
+    sincronizarEnfeitesNatalDOM();
 
     log(
       '[Monitor SARP] Menu superior criado acima de:',
@@ -1052,16 +1143,6 @@ function mostrarModalTesteNtfy({
       grupoInfo.appendChild(item);
     });
     faixa.appendChild(grupoInfo);
-
-    const status = document.createElement('span');
-    status.id = 'monitor-sarp-status-label';
-    status.className = 'monitor-sarp-status-label';
-    status.hidden = !monitorHUDAtivo;
-    status.innerHTML = `
-      <i class="bi bi-activity" aria-hidden="true"></i>
-      <strong>Monitor Ativo</strong>
-    `;
-    faixa.appendChild(status);
 
     const controleTema = document.createElement('div');
     controleTema.className = 'monitor-sarp-theme-control';

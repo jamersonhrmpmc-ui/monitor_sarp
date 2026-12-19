@@ -153,13 +153,40 @@ export function formatarData(dataISO) {
   }
 }
 
-export function formatarMensagemNtfy(chamado, { nome, telefone, descricaoReal }) {
-  const isSuporte = String(chamado.tag_identificador || '')
-    .toUpperCase()
-    .includes('SUPORTE');
+export function formatarMensagemNtfy(chamado, detalhe = {}) {
+  const {
+    nome = null,
+    telefone = null,
+    descricaoReal = null,
+    andar = null,
+    sistema = null,
+    equipamento = null,
+    usuarioAlvo = null,
+    setorFallback = null,
+    servicoFallback = null
+  } = detalhe || {};
 
-  // A descrição detalhada é incluída somente para chamados classificados como suporte.
-  const descricaoFinal = isSuporte && descricaoReal ? descricaoReal : 'Olhar no SARP';
+  const setorTexto = chamado.setor || setorFallback || '-';
+  const servicoTexto = chamado.servico || servicoFallback || '-';
+  const tipoTexto = chamado.tag_identificador || chamado.tipo || '-';
+
+  const extras = [];
+  if (andar) extras.push(`📍 Andar/Sala: ${andar}`);
+  if (sistema) extras.push(`🧩 Sistema: ${sistema}`);
+  if (equipamento) extras.push(`🖥️ Equipamento: ${equipamento}`);
+  if (usuarioAlvo) extras.push(`🪪 Usuário ref.: ${usuarioAlvo}`);
+
+  const descricaoLimpa = [descricaoReal, chamado.descricao]
+    .map((v) => String(v || '').trim())
+    .find((v) => v && v.toUpperCase() !== 'N/A');
+
+  const descricaoFinal =
+    descricaoLimpa ||
+    (extras.length > 0
+      ? 'Sem descrição detalhada (ver detalhes acima ou no SARP).'
+      : 'Sem descrição detalhada (olhar no SARP).');
+
+  const blocoExtras = extras.length > 0 ? `\n${extras.join('\n')}` : '';
 
   return `
 🚨 NOVO CHAMADO NO SARP
@@ -167,29 +194,36 @@ export function formatarMensagemNtfy(chamado, { nome, telefone, descricaoReal })
 
 👤 Solicitante: ${nome || 'Não informado'}
 📞 Telefone: ${telefone || 'Não informado'}
-🏢 Setor: ${chamado.setor || '-'}
-🖥️ TIPO: ${chamado.tag_identificador || '-'}
+🏢 Setor: ${setorTexto}
+🖥️ TIPO: ${tipoTexto}
 
-🛠️ Serviço: ${chamado.servico || '-'}
+🛠️ Serviço: ${servicoTexto}
 ⚠️ Prioridade: ${chamado.prioridade || '-'}
 📌 Status: ${chamado.status || '-'}
-📅 Data: ${formatarData(chamado.criadoEm)}
+📅 Data: ${formatarData(chamado.criadoEm)}${blocoExtras}
 
 📝 Descrição:
 ${descricaoFinal}
   `.trim();
 }
 
-export function montarItemResumoHud(chamado, { nome, telefone }) {
+export function montarItemResumoHud(chamado, detalhe = {}) {
+  const {
+    nome = null,
+    telefone = null,
+    setorFallback = null,
+    servicoFallback = null
+  } = detalhe || {};
+
   // Mantém o registro visual enxuto em comparação com os dados completos do chamado.
   return {
     id: chamado.id,
     numero: chamado.numero,
     nome: nome || 'Não informado',
-    setor: chamado.setor || '-',
+    setor: chamado.setor || setorFallback || '-',
     telefone: telefone || null,
-    servico: chamado.servico || null,
+    servico: chamado.servico || servicoFallback || null,
     prioridade: chamado.prioridade || null,
-    tipo: chamado.tag_identificador || '-'
+    tipo: chamado.tag_identificador || chamado.tipo || '-'
   };
 }

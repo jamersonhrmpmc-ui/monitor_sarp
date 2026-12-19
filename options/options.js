@@ -37,7 +37,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let estiloFiltroSalvo = 'original';
   let skinSalva = 'original';
   const estilosFiltroValidos = ['original', 'soft', 'glass', 'underline'];
-  const skinsValidas = ['original', 'graphite', 'aurora', 'lavender'];
+  const skinsValidas = ['original', 'graphite', 'aurora', 'lavender', 'obsidian', 'emerald', 'amber', 'medieval', 'futuristic', 'winxp', 'christmas', 'nature'];
 
   // Todas as telas da extensão usam a preferência compartilhada de tema.
   function aplicarTema(tema) {

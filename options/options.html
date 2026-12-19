@@ -93,124 +93,266 @@
       <section class="card filter-style-settings">
         <div class="card-header">
           <div>
-            <span class="card-tag">APARÊNCIA</span>
-            <h2>Filtros da tabela de chamados</h2>
+            <span class="card-tag">APARÊNCIA DO SARP</span>
+            <h2>Estilo dos Filtros e Skin da Página</h2>
           </div>
         </div>
 
         <p class="section-desc">
-          Escolha como os campos de filtro serão exibidos em <strong>/ti/chamados</strong>.
-          A alteração é aplicada automaticamente e não afeta outras páginas.
+          Personalize os filtros de <strong>/ti/chamados</strong> e a identidade visual do SARP. Alterações aplicadas instantaneamente.
         </p>
 
-        <div class="filter-style-grid" role="radiogroup" aria-label="Estilo dos filtros da tabela">
-          <label class="filter-style-option">
-            <input type="radio" name="tableFilterStyle" value="original">
-            <span class="filter-style-card">
-              <strong>Original</strong>
-              <span class="filter-style-preview" data-style="original">
-                <span class="filter-preview-input">Pesquisar chamados</span>
-              </span>
-              <small>Visual atual do SARP</small>
-            </span>
-          </label>
+        <div class="appearance-block">
+          <div class="appearance-label-row">
+            <h3>Filtros da tabela</h3>
+            <span id="filterStyleStatus" class="status-feedback status-inline" role="status" aria-live="polite"></span>
+          </div>
 
-          <label class="filter-style-option">
-            <input type="radio" name="tableFilterStyle" value="soft">
-            <span class="filter-style-card">
-              <strong>Suave</strong>
-              <span class="filter-style-preview" data-style="soft">
-                <span class="filter-preview-input">Pesquisar chamados</span>
+          <div class="filter-style-grid" role="radiogroup" aria-label="Estilo dos filtros da tabela">
+            <label class="filter-style-option">
+              <input type="radio" name="tableFilterStyle" value="original">
+              <span class="filter-style-card">
+                <span class="option-head">
+                  <strong>Original</strong>
+                </span>
+                <span class="filter-style-preview" data-style="original">
+                  <span class="filter-preview-input">Pesquisar...</span>
+                </span>
+                <small>Padrão do SARP</small>
               </span>
-              <small>Superfície leve e arredondada</small>
-            </span>
-          </label>
+            </label>
 
-          <label class="filter-style-option">
-            <input type="radio" name="tableFilterStyle" value="glass">
-            <span class="filter-style-card">
-              <strong>Vidro</strong>
-              <span class="filter-style-preview" data-style="glass">
-                <span class="filter-preview-input">Pesquisar chamados</span>
+            <label class="filter-style-option">
+              <input type="radio" name="tableFilterStyle" value="soft">
+              <span class="filter-style-card">
+                <span class="option-head">
+                  <strong>Suave</strong>
+                </span>
+                <span class="filter-style-preview" data-style="soft">
+                  <span class="filter-preview-input">Pesquisar...</span>
+                </span>
+                <small>Borda arredondada</small>
               </span>
-              <small>Translúcido com destaque sutil</small>
-            </span>
-          </label>
+            </label>
 
-          <label class="filter-style-option">
-            <input type="radio" name="tableFilterStyle" value="underline">
-            <span class="filter-style-card">
-              <strong>Minimalista</strong>
-              <span class="filter-style-preview" data-style="underline">
-                <span class="filter-preview-input">Pesquisar chamados</span>
+            <label class="filter-style-option">
+              <input type="radio" name="tableFilterStyle" value="glass">
+              <span class="filter-style-card">
+                <span class="option-head">
+                  <strong>Vidro</strong>
+                </span>
+                <span class="filter-style-preview" data-style="glass">
+                  <span class="filter-preview-input">Pesquisar...</span>
+                </span>
+                <small>Translúcido sutil</small>
               </span>
-              <small>Limpo, com borda inferior</small>
-            </span>
-          </label>
+            </label>
+
+            <label class="filter-style-option">
+              <input type="radio" name="tableFilterStyle" value="underline">
+              <span class="filter-style-card">
+                <span class="option-head">
+                  <strong>Minimalista</strong>
+                </span>
+                <span class="filter-style-preview" data-style="underline">
+                  <span class="filter-preview-input">Pesquisar...</span>
+                </span>
+                <small>Linha inferior</small>
+              </span>
+            </label>
+          </div>
         </div>
 
-        <span id="filterStyleStatus" class="status-feedback" role="status" aria-live="polite"></span>
-
         <div class="appearance-subsection skin-settings">
-          <div class="appearance-subsection-heading">
-            <h3>Skin completa da página</h3>
-            <p>
-              Escolha uma identidade visual para fundos, cartões, botões e menus em
-              todas as páginas do SARP. O botão de tema da página alterna entre as versões clara e escura.
-            </p>
+          <div class="appearance-label-row">
+            <div>
+              <h3>Skin completa do site</h3>
+              <p class="subsection-hint">
+                Adapta fundos, cartões, menu lateral, botões e tabelas em modo claro ou escuro.
+              </p>
+            </div>
+            <span id="skinStatus" class="status-feedback status-inline" role="status" aria-live="polite"></span>
           </div>
 
-          <div class="skin-grid" role="radiogroup" aria-label="Skin do SARP">
-            <label class="skin-option">
-              <input type="radio" name="pageSkin" value="original">
-              <span class="skin-option-card">
-                <strong>Original</strong>
-                <span class="skin-preview" data-skin="original">
-                  <span class="skin-preview-mode" data-mode="light"><i></i>Claro</span>
-                  <span class="skin-preview-mode" data-mode="dark"><i></i>Escuro</span>
-                </span>
-                <small>Visual atual do SARP</small>
-              </span>
-            </label>
+          <div class="skin-groups" role="radiogroup" aria-label="Skin do SARP">
+            <div class="skin-group-block">
+              <h4 class="skin-group-title">Skins</h4>
+              <div class="skin-grid">
+                <label class="skin-option">
+                  <input type="radio" name="pageSkin" value="original">
+                  <span class="skin-option-card">
+                    <span class="skin-card-top">
+                      <strong>Original</strong>
+                    </span>
+                    <span class="skin-swatch-bar" data-skin="original">
+                      <span class="swatch-half swatch-light"><i></i>Claro</span>
+                      <span class="swatch-half swatch-dark"><i></i>Escuro</span>
+                    </span>
+                    <small>Visual original do SARP</small>
+                  </span>
+                </label>
 
-            <label class="skin-option">
-              <input type="radio" name="pageSkin" value="graphite">
-              <span class="skin-option-card">
-                <strong>Grafite</strong>
-                <span class="skin-preview" data-skin="graphite">
-                  <span class="skin-preview-mode" data-mode="light"><i></i>Claro</span>
-                  <span class="skin-preview-mode" data-mode="dark"><i></i>Escuro</span>
-                </span>
-                <small>Cinza suave no claro e azul-noite quase preto no escuro</small>
-              </span>
-            </label>
+                <label class="skin-option">
+                  <input type="radio" name="pageSkin" value="obsidian">
+                  <span class="skin-option-card">
+                    <span class="skin-card-top">
+                      <strong>Obsidiana</strong>
+                    </span>
+                    <span class="skin-swatch-bar" data-skin="obsidian">
+                      <span class="swatch-half swatch-light"><i></i>Claro</span>
+                      <span class="swatch-half swatch-dark"><i></i>Escuro</span>
+                    </span>
+                    <small>Cobalto tech de alto contraste</small>
+                  </span>
+                </label>
 
-            <label class="skin-option">
-              <input type="radio" name="pageSkin" value="aurora">
-              <span class="skin-option-card">
-                <strong>Aurora</strong>
-                <span class="skin-preview" data-skin="aurora">
-                  <span class="skin-preview-mode" data-mode="light"><i></i>Claro</span>
-                  <span class="skin-preview-mode" data-mode="dark"><i></i>Escuro</span>
-                </span>
-                <small>Verde-azulado moderno e equilibrado</small>
-              </span>
-            </label>
+                <label class="skin-option">
+                  <input type="radio" name="pageSkin" value="emerald">
+                  <span class="skin-option-card">
+                    <span class="skin-card-top">
+                      <strong>Esmeralda</strong>
+                    </span>
+                    <span class="skin-swatch-bar" data-skin="emerald">
+                      <span class="swatch-half swatch-light"><i></i>Claro</span>
+                      <span class="swatch-half swatch-dark"><i></i>Escuro</span>
+                    </span>
+                    <small>Verde nórdico limpo e nítido</small>
+                  </span>
+                </label>
 
-            <label class="skin-option">
-              <input type="radio" name="pageSkin" value="lavender">
-              <span class="skin-option-card">
-                <strong>Lavanda</strong>
-                <span class="skin-preview" data-skin="lavender">
-                  <span class="skin-preview-mode" data-mode="light"><i></i>Claro</span>
-                  <span class="skin-preview-mode" data-mode="dark"><i></i>Escuro</span>
-                </span>
-                <small>Tons violetas suaves, confortáveis para os olhos</small>
-              </span>
-            </label>
+                <label class="skin-option">
+                  <input type="radio" name="pageSkin" value="amber">
+                  <span class="skin-option-card">
+                    <span class="skin-card-top">
+                      <strong>Âmbar</strong>
+                    </span>
+                    <span class="skin-swatch-bar" data-skin="amber">
+                      <span class="swatch-half swatch-light"><i></i>Claro</span>
+                      <span class="swatch-half swatch-dark"><i></i>Escuro</span>
+                    </span>
+                    <small>Carvão quente &amp; cobre elegante</small>
+                  </span>
+                </label>
+
+                <label class="skin-option">
+                  <input type="radio" name="pageSkin" value="graphite">
+                  <span class="skin-option-card">
+                    <span class="skin-card-top">
+                      <strong>Grafite</strong>
+                    </span>
+                    <span class="skin-swatch-bar" data-skin="graphite">
+                      <span class="swatch-half swatch-light"><i></i>Claro</span>
+                      <span class="swatch-half swatch-dark"><i></i>Escuro</span>
+                    </span>
+                    <small>Cinza suave e azul-noite</small>
+                  </span>
+                </label>
+
+                <label class="skin-option">
+                  <input type="radio" name="pageSkin" value="aurora">
+                  <span class="skin-option-card">
+                    <span class="skin-card-top">
+                      <strong>Aurora</strong>
+                    </span>
+                    <span class="skin-swatch-bar" data-skin="aurora">
+                      <span class="swatch-half swatch-light"><i></i>Claro</span>
+                      <span class="swatch-half swatch-dark"><i></i>Escuro</span>
+                    </span>
+                    <small>Verde-azulado equilibrado</small>
+                  </span>
+                </label>
+
+                <label class="skin-option">
+                  <input type="radio" name="pageSkin" value="lavender">
+                  <span class="skin-option-card">
+                    <span class="skin-card-top">
+                      <strong>Lavanda</strong>
+                    </span>
+                    <span class="skin-swatch-bar" data-skin="lavender">
+                      <span class="swatch-half swatch-light"><i></i>Claro</span>
+                      <span class="swatch-half swatch-dark"><i></i>Escuro</span>
+                    </span>
+                    <small>Violeta suave e confortável</small>
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <div class="skin-group-block">
+              <h4 class="skin-group-title">Temáticas</h4>
+              <div class="skin-grid">
+                <label class="skin-option">
+                  <input type="radio" name="pageSkin" value="medieval">
+                  <span class="skin-option-card">
+                    <span class="skin-card-top">
+                      <strong>Medieval</strong>
+                    </span>
+                    <span class="skin-swatch-bar" data-skin="medieval">
+                      <span class="swatch-half swatch-light"><i></i>Claro</span>
+                      <span class="swatch-half swatch-dark"><i></i>Escuro</span>
+                    </span>
+                    <small>Castelos, dragão, coroa e magia</small>
+                  </span>
+                </label>
+
+                <label class="skin-option">
+                  <input type="radio" name="pageSkin" value="futuristic">
+                  <span class="skin-option-card">
+                    <span class="skin-card-top">
+                      <strong>Futurista</strong>
+                    </span>
+                    <span class="skin-swatch-bar" data-skin="futuristic">
+                      <span class="swatch-half swatch-light"><i></i>Claro</span>
+                      <span class="swatch-half swatch-dark"><i></i>Escuro</span>
+                    </span>
+                    <small>Holograma, neon e circuitos</small>
+                  </span>
+                </label>
+
+                <label class="skin-option">
+                  <input type="radio" name="pageSkin" value="winxp">
+                  <span class="skin-option-card">
+                    <span class="skin-card-top">
+                      <strong>Windows XP</strong>
+                    </span>
+                    <span class="skin-swatch-bar" data-skin="winxp">
+                      <span class="swatch-half swatch-light"><i></i>Claro</span>
+                      <span class="swatch-half swatch-dark"><i></i>Escuro</span>
+                    </span>
+                    <small>Luna azul, Tahoma e menus XP</small>
+                  </span>
+                </label>
+
+                <label class="skin-option">
+                  <input type="radio" name="pageSkin" value="christmas">
+                  <span class="skin-option-card">
+                    <span class="skin-card-top">
+                      <strong>Natal</strong>
+                    </span>
+                    <span class="skin-swatch-bar" data-skin="christmas">
+                      <span class="swatch-half swatch-light"><i></i>Claro</span>
+                      <span class="swatch-half swatch-dark"><i></i>Escuro</span>
+                    </span>
+                    <small>Papai Noel, pinheiros, bolas e presentes</small>
+                  </span>
+                </label>
+
+                <label class="skin-option">
+                  <input type="radio" name="pageSkin" value="nature">
+                  <span class="skin-option-card">
+                    <span class="skin-card-top">
+                      <strong>Natureza</strong>
+                    </span>
+                    <span class="skin-swatch-bar" data-skin="nature">
+                      <span class="swatch-half swatch-light"><i></i>Claro</span>
+                      <span class="swatch-half swatch-dark"><i></i>Escuro</span>
+                    </span>
+                    <small>Céu azul, mata verde e cachoeiras</small>
+                  </span>
+                </label>
+              </div>
+            </div>
           </div>
-
-          <span id="skinStatus" class="status-feedback" role="status" aria-live="polite"></span>
         </div>
       </section>
 
